@@ -1,0 +1,12 @@
+# Local-first privacy: never commit real player D&D Beyond JSON exports
+test_characters/
+*.ddb.json
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
+node_modules/

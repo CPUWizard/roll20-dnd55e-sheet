@@ -1,0 +1,44 @@
+# Roll20 D&D 5.5e (2024) Custom Character Sheet & D&D Beyond Importer
+
+A local-first, production-ready **Roll20 Custom Character Sheet** (`dnd55e_sheet.html`, `dnd55e_sheet.css`, `sheet.json`) built for the **D&D 5.5e (2024 Core Rules)**, paired with a **Roll20 Pro Mod (API) Sandbox v1.5+** D&D Beyond JSON importer (`ddb_55e_importer.js`).
+
+## Features
+
+### Custom Character Sheet (`v1.0.0`)
+- **4-Tab Layout:**
+  1. **Core & Combat** — Ability scores & 2024 modifiers, Proficiency Bonus, Saving Throws, all 18 Skills (None / Proficient / Expertise), Passive Perception, Initiative, Armor Class, HP / Temp HP / Hit Dice, Death Saves, Heroic Inspiration, Exhaustion (0–6 with automatic `-2` per level D20 Test & `-5 ft` Speed penalties), and Repeating Attacks with **2024 Weapon Mastery** (`Cleave`, `Graze`, `Nick`, `Push`, `Sap`, `Slow`, `Topple`, `Vex`).
+  2. **Features, Feats & Traits** — Repeating sections for Feats (`Origin Feat`, `General Feat`, `Fighting Style`, `Epic Boon`) and Class/Species/Background Traits, plus Roleplay & Session Notes (`character_notes`).
+  3. **Spellcasting** — Spellcasting Ability, Spell Save DC, Spell Attack Bonus, Spell Slots (Levels 1–9 + Pact Magic), and Repeating Spells with Concentration/Ritual badges and attack/save/utility chat rolls.
+  4. **Inventory & Overrides** — Currency (`CP`, `SP`, `EP`, `GP`, `PP`), Repeating Inventory with weight calculation, Explicit Manual Override switches (`pb_override`, `ac_override`, `init_override`, `skills_override`, `spell_dc_override`, `spell_atk_override`), and DDB import status metadata.
+- **Light / Dark Theme Switcher:** Persistent per-character `theme_mode` (`light` / `dark`) powered by CSS custom properties.
+- **Roll Mode Selector:** `Normal` (`1d20`), `Advantage` (`2d20kh1`), and `Disadvantage` (`2d20kl1`) wired directly into `&{template:dnd55e}`.
+- **Per-Row Manual Lock (`manual_lock`):** Lock any repeating attack, feat, trait, spell, or inventory item so future imports never overwrite your custom edits.
+
+### Roll20 Pro Mod (API) Importer (`ddb_55e_importer.js`)
+- **Handout-Driven Local-First Import:** Paste your D&D Beyond character JSON into a Roll20 Handout (default: `DDB Import`)—no external cloud uploads required.
+- **Command Syntax:**
+  - `!ddb-import` — Imports from handout `"DDB Import"` onto the selected token's character.
+  - `!ddb-import --char "Character Name" --handout "Handout Name"` — Targets a specific character and/or handout.
+- **HTML Stripping & Validation:** Strips Roll20 rich-text HTML/entities from Handout `gmnotes`/`notes` and validates D&D Beyond JSON (`stats` and `classes` arrays).
+- **Overwrite Confirmation Guard:** If `ddb_last_import` is already present, whispers an interactive `!ddb-confirm <token>` chat button before modifying the character.
+- **Non-Destructive Updates:** Preserves current `hp`, `character_notes`, active Manual Overrides (`*_override`), and any repeating row where `manual_lock == '1'`.
+
+## Installation in Roll20
+
+1. **Character Sheet (Roll20 Pro Game Settings → Custom Sheet):**
+   - Paste `dnd55e_sheet.html` into the **HTML Layout** tab.
+   - Paste `dnd55e_sheet.css` into the **CSS Styling** tab.
+   - Ensure **Legacy Sanitization** is unchecked (matching `"legacy": false` in `sheet.json`).
+   - Save Changes.
+2. **Mod (API) Script (Roll20 Pro Game Settings → Mod (API) Scripts):**
+   - Select **Sandbox v1.5+** (or Default Node sandbox).
+   - Create a new script named `ddb_55e_importer.js` and paste its contents.
+   - Save Script and restart the API sandbox.
+3. **Importing a Character:**
+   - Export or copy your D&D Beyond character JSON locally (never commit real player JSON exports to Git).
+   - Create a Handout in Roll20 named `DDB Import` and paste the JSON into its **GM Notes** (or **Description & Notes**).
+   - Select the character's token on the tabletop and run `!ddb-import` (or specify `--char "Name"`).
+
+## Privacy & Repository Rules
+- Real player D&D Beyond JSON exports (`test_characters/` and `*.ddb.json`) are excluded via `.gitignore`.
+- Every code file carries an inline header with semantic version, timestamps, and changelog.
