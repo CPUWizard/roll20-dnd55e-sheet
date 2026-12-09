@@ -1,12 +1,16 @@
 /*
   File:          ddb_55e_importer.js
-  Version:       v1.1.0
+  Version:       v1.2.1
   Created:       2026-12-08
-  Last Modified: 2026-12-08
+  Last Modified: 2026-12-09
   Description:   Roll20 Pro Mod (API) Sandbox v1.5+ D&D Beyond Character JSON Importer
                  for the D&D 5.5e (2024 Rules) Custom Character Sheet (dnd55e_sheet.html).
 
   CHANGELOG:
+  - v1.2.1 (2026-12-09): Fixed ReferenceError on speed_override (defined isOverrideActive
+    helper), added allMods armor-class and armored-armor-class (e.g. Defense Fighting Style)
+    bonuses to AC calculation, and divided item weight by definition.bundleSize so bundled
+    ammunition (e.g. 20 Bolts = 1.5 lb) calculates accurate carried weight.
   - v1.1.0 (2026-12-08): Updated base_speed alongside speed during import (respecting
     speed_override !== '1' and 2024 exhaustion -5 ft/level math), initialized show_desc: '0'
     on imported repeating_traits, repeating_feats, and repeating_spells rows, and bumped
@@ -22,7 +26,7 @@
 const DDB55eImporter = (() => {
   "use strict";
 
-  const VERSION = "1.1.0";
+  const VERSION = "1.2.1";
   const DEFAULT_HANDOUT = "DDB Import";
   const CONFIRM_TTL_MS = 10 * 60 * 1000;
 
@@ -500,6 +504,9 @@ const DDB55eImporter = (() => {
 
   // ==================== CORE IMPORT EXECUTION ====================
 
+  const isOverrideActive = (attrMap, name) =>
+    Boolean(attrMap[name] && String(attrMap[name].get("current")) === "1");
+
   const runImport = (charObj, handoutObj, ddb, who) => {
     const charId = charObj.id;
     const { byName: attrMap, repeatingRows } = loadCharacterAttrMap(charId);
@@ -655,12 +662,13 @@ const DDB55eImporter = (() => {
     });
     setAttr(charId, attrMap, "senses", sensesList.join(", "));
 
-    // Armor Class (from equipped armor/shield, respecting ac_override)
+    // Armor Class (from equipped armor/shield + allMods bonuses, respecting ac_override)
     const inv = Array.isArray(ddb.inventory) ? ddb.inventory : [];
     let armorBase = 10;
     let acDexCap = "full";
     let shieldBonus = 0;
     let acMiscBonus = 0;
+    let wearingArmor = false;
 
     inv.forEach((item) => {
       if (!item || !item.equipped || !item.definition) return;
@@ -671,6 +679,7 @@ const DDB55eImporter = (() => {
           // Shield
           shieldBonus += armorClass;
         } else if (armorClass > 0) {
+          wearingArmor = true;
           armorBase = armorClass;
           if (def.armorTypeId === 1) acDexCap = "full";
           else if (def.armorTypeId === 2) acDexCap = "max2";
@@ -683,6 +692,16 @@ const DDB55eImporter = (() => {
             acMiscBonus += gm.value;
           }
         });
+      }
+    });
+
+    allMods.forEach((m) => {
+      if (m.type === "bonus" && typeof m.value === "number") {
+        if (m.subType === "armor-class") {
+          acMiscBonus += m.value;
+        } else if (m.subType === "armored-armor-class" && wearingArmor) {
+          acMiscBonus += m.value;
+        }
       }
     });
 
@@ -813,13 +832,15 @@ const DDB55eImporter = (() => {
       if (!item || !item.definition) return;
       const def = item.definition;
       const qty = Number(item.quantity || 1);
+      const bundleSize = Math.max(1, Number(def.bundleSize || 1));
       const wt = Number(def.weight || 0);
-      totalWeight += qty * wt;
+      const unitWt = bundleSize > 1 ? Math.round((wt / bundleSize) * 1000) / 1000 : wt;
+      totalWeight += qty * unitWt;
 
       addRepeatingRow(charId, attrMap, "repeating_inventory", {
         item_name: def.name || "Item",
         item_qty: qty,
-        item_weight: wt,
+        item_weight: unitWt,
         item_equipped: item.equipped ? "1" : "0",
         item_attuned: item.isAttuned ? "1" : "0",
         item_type: def.filterType || def.type || "Gear",
