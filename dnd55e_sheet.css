@@ -1,11 +1,17 @@
 /*
   File:          dnd55e_sheet.css
-  Version:       v1.2.0
+  Version:       v1.2.1
   Created:       2026-12-08
-  Last Modified: 2026-12-08
+  Last Modified: 2026-12-09
   Description:   Styling for Roll20 D&D 5.5e (2024 Rules) Custom Character Sheet & Roll Template
 
   CHANGELOG:
+  - v1.2.1 (2026-12-09): Contrast & readability audit across Dark (Blood Moon) and Light
+    (Parchment) themes. Brightened --text-primary (#f3efe6 / #1f1b18) and --text-muted
+    (#d6cbb8 / #4a4035); added global .sheet-wrapper label override to prevent Roll20 default
+    label color bleed; enforced full-opacity high-contrast styling on input[readonly],
+    .sheet-ability-mod, and .sheet-readonly-inline; brightened Spellcasting Metrics labels,
+    Spell Slots grid labels, Currency/Weight bar, Combat vital headers, and secondary labels.
   - v1.2.0 (2026-12-08): Visual & responsive overhaul for "Empire of the Moon II: Necromantic
     Boogaloo". Styled 90x120px double-gold portrait crest beside stacked gold serif header;
     locked dark gothic header across Light/Dark themes; updated Light Mode to warm parchment
@@ -52,9 +58,9 @@
   --bg-input: #0e1116;
   --bg-header: #0b0d12;
   --text-header: #f3efe6;
-  --text-primary: #e5e7eb;
-  --text-muted: #cbd5e1;
-  --text-tag: #d6cbb8;
+  --text-primary: #f3efe6;
+  --text-muted: #d6cbb8;
+  --text-tag: #e2d5bc;
   --border-color: #2f3746;
   --gold-trim: #c8a254;
   --gold-bright: #d4af37;
@@ -87,9 +93,9 @@
   --bg-input: #ffffff;
   --bg-header: #0b0d12;
   --text-header: #f3efe6;
-  --text-primary: #1e293b;
-  --text-muted: #57534e;
-  --text-tag: #57534e;
+  --text-primary: #1f1b18;
+  --text-muted: #4a4035;
+  --text-tag: #4a4035;
   --border-color: #cbbba0;
   --gold-trim: #9a742c;
   --gold-bright: #9a742c;
@@ -104,6 +110,11 @@
   --lock-border: #8b1e24;
   --lock-text: #8b1e24;
   --shadow-card: 0 2px 5px rgba(45, 32, 16, 0.12);
+}
+
+/* Override Roll20's built-in .charsheet label defaults */
+.charsheet .sheet-wrapper label {
+  color: var(--text-muted);
 }
 
 /* Theme toggle button text */
@@ -126,8 +137,22 @@
   width: 100%;
 }
 
-.charsheet .sheet-shell input[readonly] {
+.charsheet .sheet-shell select option {
+  background: var(--bg-input);
+  color: var(--text-primary);
+}
+
+.charsheet .sheet-shell input::placeholder,
+.charsheet .sheet-shell textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 0.75;
+}
+
+.charsheet .sheet-wrapper input[readonly] {
   background: var(--bg-surface-alt);
+  color: var(--text-primary);
+  opacity: 1;
+  -webkit-text-fill-color: var(--text-primary);
   cursor: default;
 }
 
@@ -601,12 +626,12 @@
   text-transform: uppercase;
   font-weight: 700;
   text-align: center;
-  color: var(--accent-primary);
+  color: var(--gold-trim);
 }
 
 .charsheet button.sheet-roll-title:hover,
 .charsheet button.sheet-roll-link:hover {
-  color: var(--accent-primary-hover);
+  color: var(--gold-bright);
   text-decoration: underline;
 }
 
@@ -615,7 +640,10 @@
   font-weight: 700;
   text-align: center;
   border: none;
-  background: transparent;
+  background: transparent !important;
+  color: var(--text-primary) !important;
+  -webkit-text-fill-color: var(--text-primary) !important;
+  opacity: 1;
   padding: 2px 0;
 }
 
@@ -724,7 +752,7 @@
   font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
-  color: var(--accent-primary);
+  color: var(--gold-trim);
   margin-bottom: 4px;
 }
 
@@ -755,6 +783,7 @@
   align-items: center;
   gap: 6px;
   font-size: 11px;
+  color: var(--text-muted);
 }
 
 .charsheet .sheet-init-sub label {
@@ -762,6 +791,7 @@
   align-items: center;
   gap: 3px;
   margin: 0;
+  color: var(--text-muted);
 }
 
 .charsheet .sheet-init-sub input.sheet-misc-input,
@@ -808,12 +838,14 @@
   align-items: center;
   gap: 5px;
   font-size: 11px;
+  color: var(--text-primary);
 }
 
 .charsheet .sheet-hitdice-row label {
   margin: 0;
   white-space: nowrap;
   font-weight: 600;
+  color: var(--text-muted);
 }
 
 .charsheet .sheet-death-saves {
@@ -829,6 +861,7 @@
   align-items: center;
   font-size: 12px;
   font-weight: 600;
+  color: var(--text-primary);
 }
 
 .charsheet .sheet-ds-checks {
@@ -845,6 +878,7 @@
   display: block;
   font-size: 11px;
   font-weight: 700;
+  color: var(--text-muted);
   margin-bottom: 3px;
 }
 
@@ -952,6 +986,7 @@
   align-items: center;
   gap: 4px;
   font-size: 11px;
+  color: var(--text-muted);
 }
 
 .charsheet .sheet-uses-inline input[type="number"] {
@@ -976,11 +1011,18 @@
   gap: 8px;
 }
 
-.charsheet .sheet-metric-box label {
+.charsheet .sheet-metric-box label,
+.charsheet .sheet-spell-stats .sheet-metric-box label,
+.charsheet .sheet-spell-stats .sheet-vital-top label {
   display: block;
   font-size: 11px;
   font-weight: 700;
+  color: var(--gold-trim);
   margin-bottom: 3px;
+}
+
+.charsheet .sheet-spell-stats .sheet-vital-top label {
+  margin-bottom: 0;
 }
 
 .charsheet .sheet-metric-inputs {
@@ -1005,6 +1047,12 @@
   padding: 4px;
   font-size: 11px;
   font-weight: 700;
+  color: var(--text-primary);
+}
+
+.charsheet .sheet-slot-cell span {
+  color: var(--gold-trim);
+  white-space: nowrap;
 }
 
 .charsheet .sheet-slot-cell input {
@@ -1023,6 +1071,7 @@
   gap: 3px;
   margin: 0;
   font-size: 11px;
+  color: var(--text-primary);
 }
 
 .charsheet .sheet-shell select.sheet-lvl-select {
@@ -1089,6 +1138,7 @@
   align-items: center;
   gap: 6px;
   font-weight: 600;
+  color: var(--text-primary);
 }
 
 .charsheet .sheet-weight-bar input {
@@ -1114,11 +1164,17 @@
   gap: 6px;
   margin: 0;
   font-size: 12px;
+  color: var(--text-primary);
   background: var(--bg-surface-alt);
   border: 1px solid var(--border-color);
   border-radius: 4px;
   padding: 5px 7px;
   cursor: pointer;
+}
+
+.charsheet .sheet-override-item code {
+  color: var(--gold-trim);
+  background: transparent;
 }
 
 .charsheet .sheet-theme-sync-row {
@@ -1132,6 +1188,7 @@
   margin: 0;
   font-weight: 600;
   white-space: nowrap;
+  color: var(--text-primary);
 }
 
 .charsheet .sheet-theme-sync-row select {
@@ -1142,9 +1199,14 @@
   border-top: 1px solid var(--border-color);
   padding-top: 8px;
   font-size: 11px;
+  color: var(--text-muted);
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.charsheet .sheet-ddb-meta strong {
+  color: var(--text-primary);
 }
 
 .charsheet .sheet-shell input.sheet-readonly-inline {
@@ -1152,6 +1214,9 @@
   width: 220px;
   border: none;
   background: transparent;
+  color: var(--text-primary);
+  -webkit-text-fill-color: var(--text-primary);
+  opacity: 1;
   padding: 1px 4px;
 }
 
@@ -1168,6 +1233,7 @@
 .charsheet .sheet-qty-wt label {
   margin: 0;
   font-size: 11px;
+  color: var(--text-muted);
 }
 
 .charsheet .sheet-qty-wt input {

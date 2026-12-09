@@ -3,6 +3,15 @@
 All notable changes to this project are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1] - 2026-12-09
+### Fixed
+- `dnd55e_sheet.css`: Performed a full contrast & readability audit across Dark (Blood Moon) and Light (Parchment) themes while preserving the `v1.2.0` layout:
+  - Brightened `--text-primary` (`#f3efe6` Dark / `#1f1b18` Light) and `--text-muted` (`#d6cbb8` Dark / `#4a4035` Light).
+  - Added `.sheet-wrapper label` override so Roll20's built-in `.charsheet label` defaults never bleed dark-on-dark colors into unclassed `<label>` elements.
+  - Enforced full-opacity high-contrast styling (`opacity: 1`, `-webkit-text-fill-color: var(--text-primary)`) on `.sheet-wrapper input[readonly]`, `.sheet-ability-mod`, and `.sheet-readonly-inline`.
+  - Explicitly styled Spellcasting Metrics labels (`.sheet-spell-stats .sheet-metric-box label`), Spell Slots grid (`.sheet-slot-cell`, `.sheet-slot-cell span`), Currency/Weight bar (`.sheet-weight-bar`), Combat vital headers (`.sheet-vital-top`, `button.sheet-roll-title`), `::placeholder`, `<select option>`, and secondary control labels (`+PB`, `Hit Dice`, `Exhaustion`, `Uses`, `Qty`/`Wt`, `Override` items, DDB metadata).
+- `dnd55e_sheet.html`, `sheet.json`, `README.md`: Bumped sheet version metadata to `v1.2.1` (`attr_sheet_version="1.2.1"`).
+
 ## [1.2.0] - 2026-12-08
 ### Added
 - `dnd55e_sheet.html`: Added `attr_sheet_version="1.2.0"` and restructured `.sheet-header-top` to place the tall portrait crest (`assets/campaign_logo.png`) to the left of the stacked campaign title, character identity fields, and global controls.
