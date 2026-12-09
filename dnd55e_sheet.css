@@ -1,11 +1,19 @@
 /*
   File:          dnd55e_sheet.css
-  Version:       v1.1.0
+  Version:       v1.2.0
   Created:       2026-12-08
   Last Modified: 2026-12-08
   Description:   Styling for Roll20 D&D 5.5e (2024 Rules) Custom Character Sheet & Roll Template
 
   CHANGELOG:
+  - v1.2.0 (2026-12-08): Visual & responsive overhaul for "Empire of the Moon II: Necromantic
+    Boogaloo". Styled 90x120px double-gold portrait crest beside stacked gold serif header;
+    locked dark gothic header across Light/Dark themes; updated Light Mode to warm parchment
+    (#faf6ee / #efe9dc) with antique bronze (#9a742c) & deep crimson (#8b1e24); added pure-CSS
+    double-line gold borders & corner bracket accents on cards and vital boxes; added
+    crimson-to-garnet ribbon tabs; fixed Abilities right-edge clipping with minmax(0, 1fr);
+    added 2-column (<900px) and 1-column (<620px) responsive wrapping; hid Roll20 default d20
+    button glyph; brightened Dark Mode helper labels (#cbd5e1 / #d6cbb8).
   - v1.1.0 (2026-12-08): Made Dark (Blood Moon) palette (#13161c base, #1c212b cards, #c8a254
     gold trim, #a6262c crimson accents) the default theme and scoped Light (Parchment) mode
     to .sheet-theme-state[value="light"] ~ .sheet-shell; added styling for .sheet-campaign-banner,
@@ -30,6 +38,12 @@
   box-sizing: border-box;
 }
 
+/* Hide Roll20's default injected red d20 icon on sheet roll buttons */
+.charsheet .sheet-shell button[type="roll"]::before {
+  content: "" !important;
+  display: none !important;
+}
+
 /* Default: Dark (Blood Moon) Theme */
 .charsheet .sheet-shell {
   --bg-canvas: #13161c;
@@ -39,51 +53,57 @@
   --bg-header: #0b0d12;
   --text-header: #f3efe6;
   --text-primary: #e5e7eb;
-  --text-muted: #9ca3af;
+  --text-muted: #cbd5e1;
+  --text-tag: #d6cbb8;
   --border-color: #2f3746;
+  --gold-trim: #c8a254;
+  --gold-bright: #d4af37;
   --accent-primary: #a6262c;
   --accent-primary-hover: #c42f36;
   --accent-soft: rgba(166, 38, 44, 0.22);
   --accent-gold: #c8a254;
-  --ovr-bg: rgba(200, 162, 84, 0.2);
+  --ovr-bg: rgba(200, 162, 84, 0.22);
   --ovr-border: #c8a254;
   --ovr-text: #f3d796;
-  --lock-bg: rgba(166, 38, 44, 0.25);
+  --lock-bg: rgba(166, 38, 44, 0.28);
   --lock-border: #a6262c;
   --lock-text: #fca5a5;
-  --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.45);
+  --shadow-card: 0 3px 10px rgba(0, 0, 0, 0.5);
 
   background: var(--bg-canvas);
   color: var(--text-primary);
-  border: 1px solid var(--border-color);
+  border: 2px solid var(--gold-trim);
   border-radius: 8px;
   overflow: hidden;
   max-width: 1100px;
   margin: 0 auto;
 }
 
-/* Light (Parchment) Theme */
+/* Light (Parchment) Theme — Body only; Header stays dark gothic */
 .charsheet .sheet-theme-state[value="light"] ~ .sheet-shell {
-  --bg-canvas: #f4f1ea;
-  --bg-surface: #ffffff;
-  --bg-surface-alt: #f8f6f1;
+  --bg-canvas: #efe9dc;
+  --bg-surface: #faf6ee;
+  --bg-surface-alt: #f3ece0;
   --bg-input: #ffffff;
-  --bg-header: #1e293b;
-  --text-header: #f8fafc;
+  --bg-header: #0b0d12;
+  --text-header: #f3efe6;
   --text-primary: #1e293b;
-  --text-muted: #64748b;
-  --border-color: #d6d0c4;
-  --accent-primary: #991b1b;
-  --accent-primary-hover: #7f1d1d;
-  --accent-soft: rgba(153, 27, 27, 0.1);
-  --accent-gold: #b45309;
+  --text-muted: #57534e;
+  --text-tag: #57534e;
+  --border-color: #cbbba0;
+  --gold-trim: #9a742c;
+  --gold-bright: #9a742c;
+  --accent-primary: #8b1e24;
+  --accent-primary-hover: #6d161b;
+  --accent-soft: rgba(139, 30, 36, 0.12);
+  --accent-gold: #9a742c;
   --ovr-bg: #fef3c7;
-  --ovr-border: #d97706;
-  --ovr-text: #92400e;
+  --ovr-border: #9a742c;
+  --ovr-text: #78350f;
   --lock-bg: #fee2e2;
-  --lock-border: #dc2626;
-  --lock-text: #991b1b;
-  --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.08);
+  --lock-border: #8b1e24;
+  --lock-text: #8b1e24;
+  --shadow-card: 0 2px 5px rgba(45, 32, 16, 0.12);
 }
 
 /* Theme toggle button text */
@@ -118,35 +138,32 @@
 
 /* ==================== HEADER & TABS ==================== */
 .charsheet .sheet-header {
-  background: var(--bg-header);
-  color: var(--text-header);
+  background: linear-gradient(180deg, #12151d 0%, #0b0d12 100%);
+  color: #f3efe6;
   padding: 12px 14px 0;
-  border-bottom: 2px solid var(--accent-primary);
+  border-bottom: 2px solid #d4af37;
 }
 
-.charsheet .sheet-campaign-banner {
+.charsheet .sheet-header-top {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 12px;
+  align-items: flex-start;
+  gap: 14px;
   margin-bottom: 10px;
-  background: linear-gradient(135deg, rgba(166, 38, 44, 0.22), rgba(19, 22, 28, 0.92));
-  border: 1px solid rgba(200, 162, 84, 0.45);
-  border-radius: 6px;
 }
 
 .charsheet .sheet-campaign-crest-frame {
-  width: 50px;
-  height: 50px;
-  flex: 0 0 50px;
+  width: 90px;
+  height: 120px;
+  flex: 0 0 90px;
+  flex-shrink: 0;
   border-radius: 6px;
-  border: 2px solid var(--accent-gold);
+  border: 3px double #d4af37;
   background: #0b0d12;
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.65), inset 0 0 0 1px rgba(212, 175, 55, 0.25);
 }
 
 .charsheet .sheet-campaign-crest-img {
@@ -156,6 +173,24 @@
   display: block;
 }
 
+.charsheet .sheet-header-right {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.charsheet .sheet-campaign-banner {
+  display: flex;
+  align-items: center;
+  padding: 7px 12px;
+  background: linear-gradient(135deg, rgba(166, 38, 44, 0.28), rgba(17, 20, 27, 0.94));
+  border: 1px solid rgba(212, 175, 55, 0.5);
+  border-left: 3px solid #d4af37;
+  border-radius: 5px;
+}
+
 .charsheet .sheet-campaign-titles {
   display: flex;
   flex-direction: column;
@@ -163,20 +198,23 @@
   min-width: 0;
 }
 
-.charsheet .sheet-campaign-kicker {
-  font-size: 10px;
+.charsheet .sheet-campaign-name {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 21px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--accent-gold);
+  color: #d4af37;
+  line-height: 1.15;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.85);
 }
 
-.charsheet .sheet-campaign-name {
-  font-size: 16px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  color: #f8f4eb;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+.charsheet .sheet-campaign-kicker {
+  font-size: 11px;
+  font-style: italic;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: #e2d5bc;
 }
 
 .charsheet .sheet-brand-row {
@@ -185,19 +223,20 @@
   justify-content: space-between;
   align-items: center;
   gap: 10px;
-  margin-bottom: 10px;
 }
 
 .charsheet .sheet-identity-block {
   display: flex;
   align-items: center;
   gap: 10px;
-  flex: 1 1 280px;
+  flex: 1 1 260px;
+  min-width: 0;
 }
 
 .charsheet .sheet-title-tag {
-  background: var(--accent-primary);
+  background: #a6262c;
   color: #ffffff;
+  border: 1px solid rgba(212, 175, 55, 0.55);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -280,9 +319,8 @@
 
 .charsheet .sheet-meta-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(120px, 1fr)) 80px 80px;
+  grid-template-columns: repeat(4, minmax(95px, 1fr)) 72px 72px;
   gap: 8px;
-  margin-bottom: 10px;
 }
 
 .charsheet .sheet-meta-field label {
@@ -290,45 +328,67 @@
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: #94a3b8;
+  color: #cbd5e1;
   margin-bottom: 2px;
 }
 
 .charsheet .sheet-meta-field input {
   background: rgba(255, 255, 255, 0.08);
   color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(200, 162, 84, 0.3);
 }
 
 .charsheet .sheet-tab-nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 6px;
+  margin-top: 2px;
 }
 
 .charsheet .sheet-tab-btn {
-  background: rgba(255, 255, 255, 0.08);
-  color: #cbd5e1;
-  border: none;
-  border-radius: 5px 5px 0 0;
-  padding: 7px 14px;
+  position: relative;
+  background: linear-gradient(180deg, #1b202b 0%, #12161e 100%);
+  color: #e2d5bc;
+  border: 1px solid rgba(200, 162, 84, 0.45);
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  padding: 7px 15px;
   font-size: 12px;
   font-weight: 600;
+  letter-spacing: 0.02em;
   cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
 .charsheet .sheet-tab-btn:hover {
-  background: rgba(255, 255, 255, 0.16);
-  color: #ffffff;
+  background: linear-gradient(180deg, #252c3b 0%, #171c26 100%);
+  color: #f3d796;
+  border-color: #d4af37;
 }
 
 .charsheet .sheet-tab-state[value="core"] ~ .sheet-shell .sheet-tab-btn-core,
 .charsheet .sheet-tab-state[value="features"] ~ .sheet-shell .sheet-tab-btn-features,
 .charsheet .sheet-tab-state[value="spells"] ~ .sheet-shell .sheet-tab-btn-spells,
 .charsheet .sheet-tab-state[value="inventory"] ~ .sheet-shell .sheet-tab-btn-inventory {
-  background: var(--bg-canvas);
-  color: var(--accent-primary);
+  background: linear-gradient(180deg, #a6262c 0%, #6d161b 100%);
+  color: #f3d796;
+  border-color: #d4af37;
   font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 224, 150, 0.3), 0 -1px 6px rgba(166, 38, 44, 0.45);
+}
+
+.charsheet .sheet-tab-state[value="core"] ~ .sheet-shell .sheet-tab-btn-core::before,
+.charsheet .sheet-tab-state[value="features"] ~ .sheet-shell .sheet-tab-btn-features::before,
+.charsheet .sheet-tab-state[value="spells"] ~ .sheet-shell .sheet-tab-btn-spells::before,
+.charsheet .sheet-tab-state[value="inventory"] ~ .sheet-shell .sheet-tab-btn-inventory::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 2px;
+  height: 1px;
+  background: rgba(243, 215, 150, 0.55);
+  pointer-events: none;
 }
 
 /* ==================== TAB VISIBILITY ==================== */
@@ -349,12 +409,43 @@
 
 /* ==================== CARDS & LAYOUT GRIDS ==================== */
 .charsheet .sheet-card {
+  position: relative;
   background: var(--bg-surface);
-  border: 1px solid var(--border-color);
+  border: 3px double var(--gold-trim);
   border-radius: 6px;
   padding: 10px;
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-card), inset 0 0 12px rgba(0, 0, 0, 0.18);
   margin-bottom: 10px;
+}
+
+.charsheet .sheet-card::before,
+.charsheet .sheet-vital-box::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  pointer-events: none;
+  border-radius: 3px;
+  background-image:
+    linear-gradient(var(--gold-bright), var(--gold-bright)),
+    linear-gradient(var(--gold-bright), var(--gold-bright)),
+    linear-gradient(var(--gold-bright), var(--gold-bright)),
+    linear-gradient(var(--gold-bright), var(--gold-bright)),
+    linear-gradient(var(--gold-bright), var(--gold-bright)),
+    linear-gradient(var(--gold-bright), var(--gold-bright)),
+    linear-gradient(var(--gold-bright), var(--gold-bright)),
+    linear-gradient(var(--gold-bright), var(--gold-bright));
+  background-position:
+    top left, top left,
+    top right, top right,
+    bottom left, bottom left,
+    bottom right, bottom right;
+  background-size:
+    8px 1px, 1px 8px,
+    8px 1px, 1px 8px,
+    8px 1px, 1px 8px,
+    8px 1px, 1px 8px;
+  background-repeat: no-repeat;
+  opacity: 0.7;
 }
 
 .charsheet .sheet-card-header {
@@ -372,7 +463,7 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.03em;
-  color: var(--accent-primary);
+  color: var(--accent-gold);
 }
 
 .charsheet .sheet-sub-caption {
@@ -386,14 +477,20 @@
 
 .charsheet .sheet-core-layout {
   display: grid;
-  grid-template-columns: 230px 250px 1fr;
+  grid-template-columns: minmax(215px, 235px) minmax(240px, 260px) minmax(0, 1fr);
   gap: 10px;
   align-items: start;
 }
 
+.charsheet .sheet-col-abilities,
+.charsheet .sheet-col-skills,
+.charsheet .sheet-col-combat {
+  min-width: 0;
+}
+
 .charsheet .sheet-two-col {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   align-items: start;
 }
@@ -420,8 +517,8 @@
   letter-spacing: 0.04em;
   padding: 2px 6px;
   border-radius: 999px;
-  border: 1px solid var(--border-color);
-  color: var(--text-muted);
+  border: 1px solid rgba(200, 162, 84, 0.45);
+  color: var(--text-tag);
   background: var(--bg-surface-alt);
   user-select: none;
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
@@ -471,7 +568,7 @@
 
 .charsheet .sheet-abilities-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 7px;
 }
 
@@ -481,6 +578,8 @@
   border-radius: 6px;
   padding: 6px;
   text-align: center;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .charsheet button.sheet-roll-title,
@@ -521,7 +620,8 @@
 }
 
 .charsheet .sheet-ability-card input.sheet-ability-score {
-  width: 52px;
+  width: 100%;
+  max-width: 52px;
   margin: 2px auto 0;
   text-align: center;
   font-size: 12px;
@@ -530,7 +630,7 @@
 
 .charsheet .sheet-stat-row {
   display: grid;
-  grid-template-columns: 16px 38px 1fr 38px;
+  grid-template-columns: 16px 36px minmax(0, 1fr) 36px;
   gap: 5px;
   align-items: center;
   padding: 2px 0;
@@ -538,7 +638,7 @@
 
 .charsheet .sheet-skill-legend {
   display: grid;
-  grid-template-columns: 36px 38px 1fr 38px;
+  grid-template-columns: 36px 36px minmax(0, 1fr) 36px;
   gap: 5px;
   font-size: 10px;
   color: var(--text-muted);
@@ -548,14 +648,14 @@
 
 .charsheet .sheet-skill-row {
   display: grid;
-  grid-template-columns: 36px 38px 1fr 38px;
+  grid-template-columns: 36px 36px minmax(0, 1fr) 36px;
   gap: 5px;
   align-items: center;
   padding: 2px 0;
 }
 
 .charsheet .sheet-skill-row small {
-  color: var(--text-muted);
+  color: var(--text-tag);
   font-size: 10px;
 }
 
@@ -607,12 +707,14 @@
 }
 
 .charsheet .sheet-vital-box {
+  position: relative;
   background: var(--bg-surface);
-  border: 1px solid var(--border-color);
+  border: 3px double var(--gold-trim);
   border-radius: 6px;
   padding: 8px;
   text-align: center;
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-card), inset 0 0 12px rgba(0, 0, 0, 0.18);
+  min-width: 0;
 }
 
 .charsheet .sheet-vital-top {
@@ -1209,17 +1311,43 @@
 /* ==================== RESPONSIVE BREAKPOINTS ==================== */
 @media (max-width: 900px) {
   .charsheet .sheet-core-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .charsheet .sheet-meta-grid,
+  .charsheet .sheet-col-combat {
+    grid-column: 1 / -1;
+  }
+  .charsheet .sheet-meta-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
   .charsheet .sheet-two-col,
   .charsheet .sheet-spell-header-grid,
   .charsheet .sheet-hp-grid,
   .charsheet .sheet-overrides-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .charsheet .sheet-attack-details,
   .charsheet .sheet-spell-details-grid {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 620px) {
+  .charsheet .sheet-header-top {
+    flex-direction: column;
+    align-items: center;
+  }
+  .charsheet .sheet-header-right {
+    width: 100%;
+  }
+  .charsheet .sheet-core-layout,
+  .charsheet .sheet-vitals-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .charsheet .sheet-meta-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .charsheet .sheet-slots-grid,
+  .charsheet .sheet-currency-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }

@@ -1,11 +1,15 @@
 <!--
   File:          dnd55e_sheet.html
-  Version:       v1.1.0
+  Version:       v1.2.0
   Created:       2026-12-08
   Last Modified: 2026-12-08
   Description:   Roll20 Custom Character Sheet for D&D 5.5e (2024 Core Rules)
 
   CHANGELOG:
+  - v1.2.0 (2026-12-08): Visual & responsive overhaul for "Empire of the Moon II: Necromantic
+    Boogaloo". Added tall 90x120px double-gold portrait crest beside stacked gold serif
+    campaign title, character identity fields, and global controls; locked dark gothic header
+    across themes; added attr_sheet_version="1.2.0".
   - v1.1.0 (2026-12-08): Added "Empire of the Moon II: Necromantic Boogaloo" campaign banner
     with GitHub-hosted crest (assets/campaign_logo.png) and roll-template banner; set Dark
     (Blood Moon) mode as default theme; wired 2024 Exhaustion (0-6) to reduce attr_speed
@@ -22,6 +26,7 @@
 
 <div class="sheet-wrapper">
   <!-- Persistent UI State Inputs (used by CSS attribute selectors) -->
+  <input type="hidden" name="attr_sheet_version" value="1.2.0" />
   <input type="hidden" class="sheet-theme-state" name="attr_theme_mode" value="dark" />
   <input type="hidden" class="sheet-tab-state" name="attr_sheet_tab" value="core" />
 
@@ -34,68 +39,73 @@
   <div class="sheet-shell">
     <!-- ==================== HEADER BAR ==================== -->
     <header class="sheet-header">
-      <div class="sheet-campaign-banner">
+      <div class="sheet-header-top">
         <div class="sheet-campaign-crest-frame">
           <img src="https://raw.githubusercontent.com/CPUWizard/roll20-dnd55e-sheet/main/assets/campaign_logo.png" alt="Empire of the Moon II Crest" class="sheet-campaign-crest-img" />
         </div>
-        <div class="sheet-campaign-titles">
-          <div class="sheet-campaign-kicker">D&amp;D 5.5e (2024 Core Rules) &bull; Campaign Sheet</div>
-          <div class="sheet-campaign-name">Empire of the Moon II: Necromantic Boogaloo</div>
-        </div>
-      </div>
 
-      <div class="sheet-brand-row">
-        <div class="sheet-identity-block">
-          <div class="sheet-title-tag">D&amp;D 5.5e (2024)</div>
-          <input type="text" class="sheet-char-name" name="attr_character_name" placeholder="Character Name" />
-        </div>
-
-        <div class="sheet-header-controls">
-          <div class="sheet-control-pill">
-            <label for="roll-mode-select">Roll Mode</label>
-            <select id="roll-mode-select" name="attr_roll_mode" class="sheet-select-compact">
-              <option value="normal" selected>Normal</option>
-              <option value="advantage">Advantage</option>
-              <option value="disadvantage">Disadvantage</option>
-            </select>
+        <div class="sheet-header-right">
+          <div class="sheet-campaign-banner">
+            <div class="sheet-campaign-titles">
+              <div class="sheet-campaign-name">EMPIRE OF THE MOON II: NECROMANTIC BOOGALOO</div>
+              <div class="sheet-campaign-kicker">D&amp;D 5.5e (2024) Campaign Character Sheet</div>
+            </div>
           </div>
 
-          <label class="sheet-inspiration-pill" title="2024 Heroic Inspiration: Reroll any die immediately after rolling">
-            <input type="checkbox" name="attr_heroic_inspiration" value="1" />
-            <span>Heroic Inspiration</span>
-          </label>
+          <div class="sheet-brand-row">
+            <div class="sheet-identity-block">
+              <div class="sheet-title-tag">D&amp;D 5.5e (2024)</div>
+              <input type="text" class="sheet-char-name" name="attr_character_name" placeholder="Character Name" />
+            </div>
 
-          <button type="action" name="act_toggle_theme" class="sheet-theme-btn" title="Switch Light / Dark Theme">
-            <span class="sheet-theme-label-light">&#9728; Light</span>
-            <span class="sheet-theme-label-dark">&#9790; Dark</span>
-          </button>
-        </div>
-      </div>
+            <div class="sheet-header-controls">
+              <div class="sheet-control-pill">
+                <label for="roll-mode-select">Roll Mode</label>
+                <select id="roll-mode-select" name="attr_roll_mode" class="sheet-select-compact">
+                  <option value="normal" selected>Normal</option>
+                  <option value="advantage">Advantage</option>
+                  <option value="disadvantage">Disadvantage</option>
+                </select>
+              </div>
 
-      <div class="sheet-meta-grid">
-        <div class="sheet-meta-field">
-          <label>Class &amp; Level</label>
-          <input type="text" name="attr_class_display" placeholder="e.g. Fighter 5" />
-        </div>
-        <div class="sheet-meta-field">
-          <label>Subclass</label>
-          <input type="text" name="attr_subclass" placeholder="e.g. Battle Master" />
-        </div>
-        <div class="sheet-meta-field">
-          <label>Species</label>
-          <input type="text" name="attr_species" placeholder="e.g. Human" />
-        </div>
-        <div class="sheet-meta-field">
-          <label>Background</label>
-          <input type="text" name="attr_background" placeholder="e.g. Soldier" />
-        </div>
-        <div class="sheet-meta-field sheet-meta-sm">
-          <label>Total Level</label>
-          <input type="number" name="attr_level" value="1" min="1" max="20" />
-        </div>
-        <div class="sheet-meta-field sheet-meta-sm">
-          <label>XP</label>
-          <input type="number" name="attr_xp" value="0" min="0" />
+              <label class="sheet-inspiration-pill" title="2024 Heroic Inspiration: Reroll any die immediately after rolling">
+                <input type="checkbox" name="attr_heroic_inspiration" value="1" />
+                <span>Heroic Inspiration</span>
+              </label>
+
+              <button type="action" name="act_toggle_theme" class="sheet-theme-btn" title="Switch Light / Dark Theme">
+                <span class="sheet-theme-label-light">&#9728; Light</span>
+                <span class="sheet-theme-label-dark">&#9790; Dark</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="sheet-meta-grid">
+            <div class="sheet-meta-field">
+              <label>Class &amp; Level</label>
+              <input type="text" name="attr_class_display" placeholder="e.g. Fighter 5" />
+            </div>
+            <div class="sheet-meta-field">
+              <label>Subclass</label>
+              <input type="text" name="attr_subclass" placeholder="e.g. Battle Master" />
+            </div>
+            <div class="sheet-meta-field">
+              <label>Species</label>
+              <input type="text" name="attr_species" placeholder="e.g. Human" />
+            </div>
+            <div class="sheet-meta-field">
+              <label>Background</label>
+              <input type="text" name="attr_background" placeholder="e.g. Soldier" />
+            </div>
+            <div class="sheet-meta-field sheet-meta-sm">
+              <label>Total Level</label>
+              <input type="number" name="attr_level" value="1" min="1" max="20" />
+            </div>
+            <div class="sheet-meta-field sheet-meta-sm">
+              <label>XP</label>
+              <input type="number" name="attr_xp" value="0" min="0" />
+            </div>
+          </div>
         </div>
       </div>
 

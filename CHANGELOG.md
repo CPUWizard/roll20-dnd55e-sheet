@@ -3,6 +3,17 @@
 All notable changes to this project are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-08
+### Added
+- `dnd55e_sheet.html`: Added `attr_sheet_version="1.2.0"` and restructured `.sheet-header-top` to place the tall portrait crest (`assets/campaign_logo.png`) to the left of the stacked campaign title, character identity fields, and global controls.
+- `dnd55e_sheet.css`: Added pure-CSS double-line antique gold borders (`3px double var(--gold-trim)`) and corner bracket accents (`::before`) on `.sheet-card` and `.sheet-vital-box`; styled `.sheet-tab-btn` as dark slate tabs with antique gold trim and active crimson-to-garnet ribbon tabs (`#a6262c` to `#6d161b`); hid Roll20's default injected red `d20` icon on roll buttons (`button[type="roll"]::before`).
+
+### Changed
+- `dnd55e_sheet.css`: Upgraded the campaign crest frame to `90px × 120px` (`flex-shrink: 0`) with `3px double #d4af37` border and `object-fit: cover` beside the uppercase `Georgia` serif campaign title (**EMPIRE OF THE MOON II: NECROMANTIC BOOGALOO**).
+- `dnd55e_sheet.css`: Locked the header banner to the dark slate, deep crimson, and antique gold palette across themes while updating Light Mode body cards to warm parchment (`#faf6ee` / `#efe9dc`) with antique bronze borders (`#9a742c`) and deep crimson accents (`#8b1e24`).
+- `dnd55e_sheet.css`: Fixed Abilities column right-edge clipping in Roll20 by replacing rigid tracks with `minmax(0, 1fr)` and `box-sizing: border-box`; added responsive wrapping below `900px` (2-column) and `620px` (1-column); brightened Dark Mode helper labels (`+PB`, `Exhaustion (0-6)`, `OVR`/`LOCK`, skill tags) to `#cbd5e1` / `#d6cbb8`.
+- `sheet.json` & `README.md`: Updated version metadata and documentation to `v1.2.0`.
+
 ## [1.1.0] - 2026-12-08
 ### Added
 - `assets/campaign_logo.png`: Added campaign crest for **Empire of the Moon II: Necromantic Boogaloo**, hosted via GitHub raw URL (`https://raw.githubusercontent.com/CPUWizard/roll20-dnd55e-sheet/main/assets/campaign_logo.png`).

@@ -4,8 +4,9 @@ A local-first, production-ready **Roll20 Custom Character Sheet** (`dnd55e_sheet
 
 ## Features
 
-### Custom Character Sheet (`v1.1.0`)
-- **Campaign Branding (*Empire of the Moon II: Necromantic Boogaloo*):** Framed campaign crest (`assets/campaign_logo.png`) in the sheet header and a cropped banner in `&{template:dnd55e}` roll cards.
+### Custom Character Sheet (`v1.2.0`)
+- **Campaign Branding (*Empire of the Moon II: Necromantic Boogaloo*):** Tall `90px × 120px` double-gold portrait crest (`assets/campaign_logo.png`) beside the stacked gold serif campaign title, character identity fields, and global controls, plus a cropped banner in `&{template:dnd55e}` roll cards.
+- **Gothic Blood-Moon & Parchment Themes:** Persistent per-character `theme_mode` (`dark` default / `light`). Dark (Blood Moon) mode features double-line antique gold borders, pure-CSS corner bracket accents, crimson-to-garnet ribbon tabs, and high-contrast warm silver/parchment helper labels; Light mode keeps the dark gothic header fixed while switching body cards to warm parchment (`#faf6ee` / `#efe9dc`) with antique bronze borders (`#9a742c`) and deep crimson accents (`#8b1e24`).
 - **4-Tab Layout:**
   1. **Core & Combat** — Ability scores & 2024 modifiers, Proficiency Bonus, Saving Throws, all 18 Skills (None / Proficient / Expertise), Passive Perception, Initiative, Armor Class, Speed (`attr_base_speed` with `attr_speed_override` and automatic `-5 ft` per Exhaustion level), HP / Temp HP / Hit Dice, Death Saves, Heroic Inspiration, Exhaustion (0–6 with automatic `-2` per level D20 Test & `-5 ft` Speed penalties), and Repeating Attacks with **2024 Weapon Mastery** (`Cleave`, `Graze`, `Nick`, `Push`, `Sap`, `Slow`, `Topple`, `Vex`).
   2. **Features, Feats & Traits** — Repeating sections for Feats (`Origin Feat`, `General Feat`, `Fighting Style`, `Epic Boon`) and Class/Species/Background Traits with collapsible `Details` drawers (`attr_show_desc`), plus Roleplay & Session Notes (`character_notes`).
