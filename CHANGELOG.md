@@ -3,6 +3,10 @@
 All notable changes to this project are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.3] - 2026-12-09
+### Fixed
+- `ddb_55e_importer.js`: Added `cls.definition.spellRules.levelSpellSlots` fallback calculation for standard single-class and multiclass spellcasters (using `multiClassSpellSlotDivisor` and `multiClassSpellSlotRounding`) as well as Warlock Pact Magic progression (`pact_slot_level`, `pact_slots_total`) when D&D Beyond's top-level `spellSlots` or `pactMagic` tracker reports `"available": 0`, while preserving `used` counts for expended slots.
+
 ## [1.2.2] - 2026-12-09
 ### Fixed
 - `ddb_55e_importer.js`: Removed the `m.isGranted !== false` filter in `collectAllModifiers` so player-chosen 2024 D&D Beyond builder modifiers (Background ASIs, chosen skills, tools, and languages) are imported; added `m.fixedValue` fallback alongside `m.value` for `bonus` and `set` ability score modifiers in `computeAbilityScores`.

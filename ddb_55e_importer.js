@@ -1,12 +1,16 @@
 /*
   File:          ddb_55e_importer.js
-  Version:       v1.2.2
+  Version:       v1.2.3
   Created:       2026-12-08
   Last Modified: 2026-12-09
   Description:   Roll20 Pro Mod (API) Sandbox v1.5+ D&D Beyond Character JSON Importer
                  for the D&D 5.5e (2024 Rules) Custom Character Sheet (dnd55e_sheet.html).
 
   CHANGELOG:
+  - v1.2.3 (2026-12-09): Added class spellRules.levelSpellSlots fallback for standard
+    single-class and multiclass spellcasters as well as Warlock Pact Magic progression
+    when D&D Beyond's top-level spellSlots or pactMagic tracker reports available: 0,
+    while preserving expended (used) slot counts.
   - v1.2.2 (2026-12-09): Removed m.isGranted !== false filter in collectAllModifiers so
     player-chosen 2024 D&D Beyond builder modifiers (Background ASIs, chosen skills, tools,
     languages) are included; added m.fixedValue fallback alongside m.value for bonus and set
@@ -30,7 +34,7 @@
 const DDB55eImporter = (() => {
   "use strict";
 
-  const VERSION = "1.2.2";
+  const VERSION = "1.2.3";
   const DEFAULT_HANDOUT = "DDB Import";
   const CONFIRM_TTL_MS = 10 * 60 * 1000;
 
@@ -512,6 +516,124 @@ const DDB55eImporter = (() => {
     return matches && matches.length > 0 ? matches.join(" + ") : "";
   };
 
+  const FULL_CASTER_SPELL_SLOTS = [
+    [0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [2, 0, 0, 0, 0, 0, 0, 0, 0],
+    [3, 0, 0, 0, 0, 0, 0, 0, 0],
+    [4, 2, 0, 0, 0, 0, 0, 0, 0],
+    [4, 3, 0, 0, 0, 0, 0, 0, 0],
+    [4, 3, 2, 0, 0, 0, 0, 0, 0],
+    [4, 3, 3, 0, 0, 0, 0, 0, 0],
+    [4, 3, 3, 1, 0, 0, 0, 0, 0],
+    [4, 3, 3, 2, 0, 0, 0, 0, 0],
+    [4, 3, 3, 3, 1, 0, 0, 0, 0],
+    [4, 3, 3, 3, 2, 0, 0, 0, 0],
+    [4, 3, 3, 3, 2, 1, 0, 0, 0],
+    [4, 3, 3, 3, 2, 1, 0, 0, 0],
+    [4, 3, 3, 3, 2, 1, 1, 0, 0],
+    [4, 3, 3, 3, 2, 1, 1, 0, 0],
+    [4, 3, 3, 3, 2, 1, 1, 1, 0],
+    [4, 3, 3, 3, 2, 1, 1, 1, 0],
+    [4, 3, 3, 3, 2, 1, 1, 1, 1],
+    [4, 3, 3, 3, 3, 1, 1, 1, 1],
+    [4, 3, 3, 3, 3, 2, 1, 1, 1],
+    [4, 3, 3, 3, 3, 2, 2, 1, 1]
+  ];
+
+  const isWarlockClass = (cls) => {
+    const def = cls && cls.definition;
+    if (!def) return false;
+    const rules = def.spellRules;
+    return def.name === "Warlock" || (def.canCastSpells === true && Boolean(rules) && rules.multiClassSpellSlotDivisor === 0);
+  };
+
+  const computeStandardSpellSlots = (classes) => {
+    const empty = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+    if (!Array.isArray(classes)) return empty;
+
+    const standardCasters = classes.filter((cls) => {
+      const def = cls && cls.definition;
+      if (!def || !def.canCastSpells || !def.spellRules || !Array.isArray(def.spellRules.levelSpellSlots)) {
+        return false;
+      }
+      return !isWarlockClass(cls);
+    });
+
+    if (standardCasters.length === 0) return empty;
+
+    if (standardCasters.length === 1) {
+      const cls = standardCasters[0];
+      const clsLvl = Math.min(20, Math.max(1, Number(cls.level || 1)));
+      const row = cls.definition.spellRules.levelSpellSlots[clsLvl];
+      return Array.isArray(row) ? row : empty;
+    }
+
+    let effectiveLevel = 0;
+    standardCasters.forEach((cls) => {
+      const clsLvl = Math.min(20, Math.max(1, Number(cls.level || 1)));
+      const rules = cls.definition.spellRules;
+      const divisor = Number(rules.multiClassSpellSlotDivisor || 1);
+      if (divisor <= 0) return;
+      const raw = clsLvl / divisor;
+      effectiveLevel += Number(rules.multiClassSpellSlotRounding) === 2 ? Math.ceil(raw) : Math.floor(raw);
+    });
+
+    const clampedLevel = Math.min(20, Math.max(0, effectiveLevel));
+    const fullCaster = standardCasters.find(
+      (cls) => Number(cls.definition.spellRules.multiClassSpellSlotDivisor) === 1
+    );
+    const table = fullCaster ? fullCaster.definition.spellRules.levelSpellSlots : FULL_CASTER_SPELL_SLOTS;
+    const row = table && table[clampedLevel];
+    return Array.isArray(row) ? row : empty;
+  };
+
+  const computePactMagicSlots = (ddb) => {
+    const pactEntries = Array.isArray(ddb.pactMagic) ? ddb.pactMagic : [];
+    const activePact = pactEntries.find((p) => p && Number(p.available || 0) > 0);
+    if (activePact) {
+      return {
+        level: Number(activePact.level || 1),
+        total: Number(activePact.available || 0),
+        expended: Number(activePact.used || 0)
+      };
+    }
+
+    const warlockCls = Array.isArray(ddb.classes) ? ddb.classes.find(isWarlockClass) : null;
+    if (!warlockCls) return null;
+
+    const warlockLevel = Math.min(20, Math.max(1, Number(warlockCls.level || 1)));
+    const rules = warlockCls.definition && warlockCls.definition.spellRules;
+    const slotRow =
+      rules && Array.isArray(rules.levelSpellSlots) ? rules.levelSpellSlots[warlockLevel] : null;
+
+    let pactLevel = 0;
+    let pactTotal = 0;
+    if (Array.isArray(slotRow)) {
+      for (let i = 0; i < slotRow.length; i++) {
+        if (Number(slotRow[i] || 0) > 0) {
+          pactLevel = i + 1;
+          pactTotal = Number(slotRow[i]);
+          break;
+        }
+      }
+    }
+
+    if (pactTotal <= 0) {
+      pactTotal = warlockLevel >= 17 ? 4 : warlockLevel >= 11 ? 3 : warlockLevel >= 2 ? 2 : 1;
+      pactLevel = Math.min(5, Math.ceil(warlockLevel / 2));
+    }
+
+    const matchedPact =
+      pactEntries.find((p) => p && Number(p.level) === pactLevel) ||
+      pactEntries.find((p) => p && Number(p.used || 0) > 0);
+
+    return {
+      level: pactLevel,
+      total: pactTotal,
+      expended: Number((matchedPact && matchedPact.used) || 0)
+    };
+  };
+
   // ==================== CORE IMPORT EXECUTION ====================
 
   const isOverrideActive = (attrMap, name) =>
@@ -952,21 +1074,27 @@ const DDB55eImporter = (() => {
       setAttr(charId, attrMap, "spell_attack_bonus", pb + spellMod + atkMisc);
     }
 
+    const computedSlots = computeStandardSpellSlots(ddb.classes);
+    const spellSlotMap = {};
     if (Array.isArray(ddb.spellSlots)) {
       ddb.spellSlots.forEach((slot) => {
         if (slot && slot.level >= 1 && slot.level <= 9) {
-          setAttr(charId, attrMap, `spell_slots_l${slot.level}_total`, slot.available || 0);
-          setAttr(charId, attrMap, `spell_slots_l${slot.level}_expended`, slot.used || 0);
+          spellSlotMap[slot.level] = slot;
         }
       });
     }
-    if (Array.isArray(ddb.pactMagic)) {
-      const pact = ddb.pactMagic.find((p) => p && p.available > 0);
-      if (pact) {
-        setAttr(charId, attrMap, "pact_slot_level", pact.level || 1);
-        setAttr(charId, attrMap, "pact_slots_total", pact.available || 0);
-        setAttr(charId, attrMap, "pact_slots_expended", pact.used || 0);
-      }
+    for (let lvl = 1; lvl <= 9; lvl++) {
+      const slot = spellSlotMap[lvl];
+      const totalSlots = Math.max(Number((slot && slot.available) || 0), Number(computedSlots[lvl - 1] || 0));
+      setAttr(charId, attrMap, `spell_slots_l${lvl}_total`, totalSlots);
+      setAttr(charId, attrMap, `spell_slots_l${lvl}_expended`, Number((slot && slot.used) || 0));
+    }
+
+    const pactSlots = computePactMagicSlots(ddb);
+    if (pactSlots) {
+      setAttr(charId, attrMap, "pact_slot_level", pactSlots.level);
+      setAttr(charId, attrMap, "pact_slots_total", pactSlots.total);
+      setAttr(charId, attrMap, "pact_slots_expended", pactSlots.expended);
     }
 
     const rawSpells = [];
