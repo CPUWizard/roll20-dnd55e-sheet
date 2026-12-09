@@ -1,12 +1,16 @@
 /*
   File:          ddb_55e_importer.js
-  Version:       v1.2.1
+  Version:       v1.2.2
   Created:       2026-12-08
   Last Modified: 2026-12-09
   Description:   Roll20 Pro Mod (API) Sandbox v1.5+ D&D Beyond Character JSON Importer
                  for the D&D 5.5e (2024 Rules) Custom Character Sheet (dnd55e_sheet.html).
 
   CHANGELOG:
+  - v1.2.2 (2026-12-09): Removed m.isGranted !== false filter in collectAllModifiers so
+    player-chosen 2024 D&D Beyond builder modifiers (Background ASIs, chosen skills, tools,
+    languages) are included; added m.fixedValue fallback alongside m.value for bonus and set
+    ability score modifiers in computeAbilityScores.
   - v1.2.1 (2026-12-09): Fixed ReferenceError on speed_override (defined isOverrideActive
     helper), added allMods armor-class and armored-armor-class (e.g. Defense Fighting Style)
     bonuses to AC calculation, and divided item weight by definition.bundleSize so bundled
@@ -26,7 +30,7 @@
 const DDB55eImporter = (() => {
   "use strict";
 
-  const VERSION = "1.2.1";
+  const VERSION = "1.2.2";
   const DEFAULT_HANDOUT = "DDB Import";
   const CONFIRM_TTL_MS = 10 * 60 * 1000;
 
@@ -358,7 +362,7 @@ const DDB55eImporter = (() => {
     Object.keys(buckets).forEach((bucket) => {
       if (Array.isArray(buckets[bucket])) {
         buckets[bucket].forEach((m) => {
-          if (m && m.isGranted !== false) {
+          if (m) {
             mods.push(m);
           }
         });
@@ -383,14 +387,20 @@ const DDB55eImporter = (() => {
       let total = Number(baseObj.value || 10) + Number((bonusObj && bonusObj.value) || 0);
 
       allMods.forEach((m) => {
-        if (m.type === "bonus" && m.subType === `${abName}-score` && typeof m.value === "number") {
-          total += m.value;
+        if (m.type === "bonus" && m.subType === `${abName}-score`) {
+          const bonusVal = typeof m.value === "number" ? m.value : (typeof m.fixedValue === "number" ? m.fixedValue : null);
+          if (bonusVal !== null) {
+            total += bonusVal;
+          }
         }
       });
 
       allMods.forEach((m) => {
-        if (m.type === "set" && m.subType === `${abName}-score` && typeof m.value === "number") {
-          total = Math.max(total, m.value);
+        if (m.type === "set" && m.subType === `${abName}-score`) {
+          const setVal = typeof m.value === "number" ? m.value : (typeof m.fixedValue === "number" ? m.fixedValue : null);
+          if (setVal !== null) {
+            total = Math.max(total, setVal);
+          }
         }
       });
 

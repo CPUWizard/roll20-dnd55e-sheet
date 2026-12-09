@@ -3,6 +3,11 @@
 All notable changes to this project are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.2] - 2026-12-09
+### Fixed
+- `ddb_55e_importer.js`: Removed the `m.isGranted !== false` filter in `collectAllModifiers` so player-chosen 2024 D&D Beyond builder modifiers (Background ASIs, chosen skills, tools, and languages) are imported; added `m.fixedValue` fallback alongside `m.value` for `bonus` and `set` ability score modifiers in `computeAbilityScores`.
+- `README.md`: Documented the active D&D Beyond v5 character-service JSON endpoint (`https://character-service.dndbeyond.com/character/v5/character/<CHARACTER_ID>?includeCustomItems=true`) and Public character privacy requirement.
+
 ## [1.2.1] - 2026-12-09
 ### Fixed
 - `dnd55e_sheet.css`: Performed a full contrast & readability audit across Dark (Blood Moon) and Light (Parchment) themes while preserving the `v1.2.0` layout:

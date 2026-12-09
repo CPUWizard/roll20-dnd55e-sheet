@@ -37,7 +37,7 @@ A local-first, production-ready **Roll20 Custom Character Sheet** (`dnd55e_sheet
    - Create a new script named `ddb_55e_importer.js` and paste its contents.
    - Save Script and restart the API sandbox.
 3. **Importing a Character:**
-   - Export or copy your D&D Beyond character JSON locally (never commit real player JSON exports to Git).
+   - Set your character's **Character Privacy** to **Public** in D&D Beyond and fetch your character JSON from the v5 character-service endpoint (`https://character-service.dndbeyond.com/character/v5/character/<CHARACTER_ID>?includeCustomItems=true`). Keep exported JSON files local (never commit real player JSON exports to Git).
    - Create a Handout in Roll20 named `DDB Import` and paste the JSON into its **GM Notes** (or **Description & Notes**).
    - Select the character's token on the tabletop and run `!ddb-import` (or specify `--char "Name"`).
 
