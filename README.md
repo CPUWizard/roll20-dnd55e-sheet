@@ -4,15 +4,16 @@ A local-first, production-ready **Roll20 Custom Character Sheet** (`dnd55e_sheet
 
 ## Features
 
-### Custom Character Sheet (`v1.0.0`)
+### Custom Character Sheet (`v1.1.0`)
+- **Campaign Branding (*Empire of the Moon II: Necromantic Boogaloo*):** Framed campaign crest (`assets/campaign_logo.png`) in the sheet header and a cropped banner in `&{template:dnd55e}` roll cards.
 - **4-Tab Layout:**
-  1. **Core & Combat** — Ability scores & 2024 modifiers, Proficiency Bonus, Saving Throws, all 18 Skills (None / Proficient / Expertise), Passive Perception, Initiative, Armor Class, HP / Temp HP / Hit Dice, Death Saves, Heroic Inspiration, Exhaustion (0–6 with automatic `-2` per level D20 Test & `-5 ft` Speed penalties), and Repeating Attacks with **2024 Weapon Mastery** (`Cleave`, `Graze`, `Nick`, `Push`, `Sap`, `Slow`, `Topple`, `Vex`).
-  2. **Features, Feats & Traits** — Repeating sections for Feats (`Origin Feat`, `General Feat`, `Fighting Style`, `Epic Boon`) and Class/Species/Background Traits, plus Roleplay & Session Notes (`character_notes`).
-  3. **Spellcasting** — Spellcasting Ability, Spell Save DC, Spell Attack Bonus, Spell Slots (Levels 1–9 + Pact Magic), and Repeating Spells with Concentration/Ritual badges and attack/save/utility chat rolls.
-  4. **Inventory & Overrides** — Currency (`CP`, `SP`, `EP`, `GP`, `PP`), Repeating Inventory with weight calculation, Explicit Manual Override switches (`pb_override`, `ac_override`, `init_override`, `skills_override`, `spell_dc_override`, `spell_atk_override`), and DDB import status metadata.
-- **Light / Dark Theme Switcher:** Persistent per-character `theme_mode` (`light` / `dark`) powered by CSS custom properties.
+  1. **Core & Combat** — Ability scores & 2024 modifiers, Proficiency Bonus, Saving Throws, all 18 Skills (None / Proficient / Expertise), Passive Perception, Initiative, Armor Class, Speed (`attr_base_speed` with `attr_speed_override` and automatic `-5 ft` per Exhaustion level), HP / Temp HP / Hit Dice, Death Saves, Heroic Inspiration, Exhaustion (0–6 with automatic `-2` per level D20 Test & `-5 ft` Speed penalties), and Repeating Attacks with **2024 Weapon Mastery** (`Cleave`, `Graze`, `Nick`, `Push`, `Sap`, `Slow`, `Topple`, `Vex`).
+  2. **Features, Feats & Traits** — Repeating sections for Feats (`Origin Feat`, `General Feat`, `Fighting Style`, `Epic Boon`) and Class/Species/Background Traits with collapsible `Details` drawers (`attr_show_desc`), plus Roleplay & Session Notes (`character_notes`).
+  3. **Spellcasting** — Spellcasting Ability, Spell Save DC, Spell Attack Bonus, Spell Slots (Levels 1–9 + Pact Magic), and Repeating Spells with collapsible `Details` drawers (`attr_show_desc`), Concentration/Ritual badges, and attack/save/utility chat rolls.
+  4. **Inventory & Overrides** — Currency (`CP`, `SP`, `EP`, `GP`, `PP`), Repeating Inventory with weight calculation, Explicit Manual Override switches (`pb_override`, `ac_override`, `init_override`, `speed_override`, `skills_override`, `spell_dc_override`, `spell_atk_override`), and DDB import status metadata.
+- **Dark (Blood Moon) Default & Light (Parchment) Switcher:** Persistent per-character `theme_mode` (`dark` default / `light`) powered by CSS custom properties.
 - **Roll Mode Selector:** `Normal` (`1d20`), `Advantage` (`2d20kh1`), and `Disadvantage` (`2d20kl1`) wired directly into `&{template:dnd55e}`.
-- **Per-Row Manual Lock (`manual_lock`):** Lock any repeating attack, feat, trait, spell, or inventory item so future imports never overwrite your custom edits.
+- **Visual `OVR` & `LOCK` Badges:** Distinct pill badges for manual stat overrides (`OVR`) and per-row import protection (`LOCK` via `manual_lock`) so future imports never overwrite your custom edits.
 
 ### Roll20 Pro Mod (API) Importer (`ddb_55e_importer.js`)
 - **Handout-Driven Local-First Import:** Paste your D&D Beyond character JSON into a Roll20 Handout (default: `DDB Import`)—no external cloud uploads required.
@@ -38,6 +39,10 @@ A local-first, production-ready **Roll20 Custom Character Sheet** (`dnd55e_sheet
    - Export or copy your D&D Beyond character JSON locally (never commit real player JSON exports to Git).
    - Create a Handout in Roll20 named `DDB Import` and paste the JSON into its **GM Notes** (or **Description & Notes**).
    - Select the character's token on the tabletop and run `!ddb-import` (or specify `--char "Name"`).
+
+## Campaign Crest Hosting (GitHub Raw URL)
+- `dnd55e_sheet.html` loads the campaign crest from `https://raw.githubusercontent.com/CPUWizard/roll20-dnd55e-sheet/main/assets/campaign_logo.png`.
+- The `CPUWizard/roll20-dnd55e-sheet` GitHub repository must remain **public** (and `assets/campaign_logo.png` must be pushed to `main`) so Roll20 players and `&{template:dnd55e}` chat cards can fetch the image without authentication.
 
 ## Privacy & Repository Rules
 - Real player D&D Beyond JSON exports (`test_characters/` and `*.ddb.json`) are excluded via `.gitignore`.

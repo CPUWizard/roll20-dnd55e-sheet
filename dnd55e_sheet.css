@@ -1,11 +1,16 @@
 /*
   File:          dnd55e_sheet.css
-  Version:       v1.0.0
+  Version:       v1.1.0
   Created:       2026-12-08
   Last Modified: 2026-12-08
   Description:   Styling for Roll20 D&D 5.5e (2024 Rules) Custom Character Sheet & Roll Template
 
   CHANGELOG:
+  - v1.1.0 (2026-12-08): Made Dark (Blood Moon) palette (#13161c base, #1c212b cards, #c8a254
+    gold trim, #a6262c crimson accents) the default theme and scoped Light (Parchment) mode
+    to .sheet-theme-state[value="light"] ~ .sheet-shell; added styling for .sheet-campaign-banner,
+    .sheet-campaign-crest-frame, .sheet-ovr-badge, .sheet-lock-badge, .sheet-desc-drawer,
+    and .sheet-rt-banner.
   - v1.0.0 (2026-12-08): Initial production release. Added Light/Dark theme CSS custom
     properties driven by attr_theme_mode, 4-tab layout transitions, responsive 3-column combat
     grid, override/manual_lock visual indicators, and &{template:dnd55e} roll template styling.
@@ -25,7 +30,40 @@
   box-sizing: border-box;
 }
 
+/* Default: Dark (Blood Moon) Theme */
 .charsheet .sheet-shell {
+  --bg-canvas: #13161c;
+  --bg-surface: #1c212b;
+  --bg-surface-alt: #161a22;
+  --bg-input: #0e1116;
+  --bg-header: #0b0d12;
+  --text-header: #f3efe6;
+  --text-primary: #e5e7eb;
+  --text-muted: #9ca3af;
+  --border-color: #2f3746;
+  --accent-primary: #a6262c;
+  --accent-primary-hover: #c42f36;
+  --accent-soft: rgba(166, 38, 44, 0.22);
+  --accent-gold: #c8a254;
+  --ovr-bg: rgba(200, 162, 84, 0.2);
+  --ovr-border: #c8a254;
+  --ovr-text: #f3d796;
+  --lock-bg: rgba(166, 38, 44, 0.25);
+  --lock-border: #a6262c;
+  --lock-text: #fca5a5;
+  --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.45);
+
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  overflow: hidden;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+/* Light (Parchment) Theme */
+.charsheet .sheet-theme-state[value="light"] ~ .sheet-shell {
   --bg-canvas: #f4f1ea;
   --bg-surface: #ffffff;
   --bg-surface-alt: #f8f6f1;
@@ -39,38 +77,13 @@
   --accent-primary-hover: #7f1d1d;
   --accent-soft: rgba(153, 27, 27, 0.1);
   --accent-gold: #b45309;
-  --lock-bg: #fef3c7;
-  --lock-border: #d97706;
-  --lock-text: #92400e;
+  --ovr-bg: #fef3c7;
+  --ovr-border: #d97706;
+  --ovr-text: #92400e;
+  --lock-bg: #fee2e2;
+  --lock-border: #dc2626;
+  --lock-text: #991b1b;
   --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.08);
-
-  background: var(--bg-canvas);
-  color: var(--text-primary);
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  overflow: hidden;
-  max-width: 1100px;
-  margin: 0 auto;
-}
-
-.charsheet .sheet-theme-state[value="dark"] ~ .sheet-shell {
-  --bg-canvas: #0f172a;
-  --bg-surface: #1e293b;
-  --bg-surface-alt: #162032;
-  --bg-input: #0f172a;
-  --bg-header: #020617;
-  --text-header: #f1f5f9;
-  --text-primary: #e2e8f0;
-  --text-muted: #94a3b8;
-  --border-color: #334155;
-  --accent-primary: #dc2626;
-  --accent-primary-hover: #ef4444;
-  --accent-soft: rgba(220, 38, 38, 0.18);
-  --accent-gold: #f59e0b;
-  --lock-bg: rgba(217, 119, 6, 0.2);
-  --lock-border: #f59e0b;
-  --lock-text: #fcd34d;
-  --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.35);
 }
 
 /* Theme toggle button text */
@@ -109,6 +122,61 @@
   color: var(--text-header);
   padding: 12px 14px 0;
   border-bottom: 2px solid var(--accent-primary);
+}
+
+.charsheet .sheet-campaign-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  background: linear-gradient(135deg, rgba(166, 38, 44, 0.22), rgba(19, 22, 28, 0.92));
+  border: 1px solid rgba(200, 162, 84, 0.45);
+  border-radius: 6px;
+}
+
+.charsheet .sheet-campaign-crest-frame {
+  width: 50px;
+  height: 50px;
+  flex: 0 0 50px;
+  border-radius: 6px;
+  border: 2px solid var(--accent-gold);
+  background: #0b0d12;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+.charsheet .sheet-campaign-crest-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.charsheet .sheet-campaign-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.charsheet .sheet-campaign-kicker {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-gold);
+}
+
+.charsheet .sheet-campaign-name {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #f8f4eb;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
 }
 
 .charsheet .sheet-brand-row {
@@ -330,33 +398,60 @@
   align-items: start;
 }
 
-/* ==================== LOCK / OVERRIDE BADGES ==================== */
-.charsheet .sheet-lock-mini {
+/* ==================== LOCK / OVERRIDE BADGES & DETAILS DRAWER ==================== */
+.charsheet .sheet-lock-mini,
+.charsheet .sheet-desc-toggle {
   display: inline-flex;
   align-items: center;
   margin: 0;
   cursor: pointer;
 }
 
-.charsheet .sheet-lock-mini input[type="checkbox"] {
+.charsheet .sheet-lock-mini input[type="checkbox"],
+.charsheet .sheet-desc-toggle input[type="checkbox"] {
   display: none;
 }
 
-.charsheet .sheet-lock-icon {
+.charsheet .sheet-ovr-badge,
+.charsheet .sheet-lock-badge,
+.charsheet .sheet-desc-toggle-label {
   font-size: 9px;
   font-weight: 700;
-  padding: 2px 5px;
-  border-radius: 3px;
+  letter-spacing: 0.04em;
+  padding: 2px 6px;
+  border-radius: 999px;
   border: 1px solid var(--border-color);
   color: var(--text-muted);
   background: var(--bg-surface-alt);
   user-select: none;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
-.charsheet .sheet-lock-mini input[type="checkbox"]:checked + .sheet-lock-icon {
+.charsheet .sheet-lock-mini input[type="checkbox"]:checked + .sheet-ovr-badge {
+  background: var(--ovr-bg);
+  border-color: var(--ovr-border);
+  color: var(--ovr-text);
+}
+
+.charsheet .sheet-lock-mini input[type="checkbox"]:checked + .sheet-lock-badge {
   background: var(--lock-bg);
   border-color: var(--lock-border);
   color: var(--lock-text);
+}
+
+.charsheet .sheet-desc-toggle input[type="checkbox"]:checked + .sheet-desc-toggle-label {
+  background: var(--accent-soft);
+  border-color: var(--accent-gold);
+  color: var(--accent-gold);
+}
+
+.charsheet .sheet-desc-drawer {
+  display: none;
+  margin-top: 6px;
+}
+
+.charsheet .sheet-desc-state[value="1"] ~ .sheet-desc-drawer {
+  display: block;
 }
 
 /* ==================== ABILITIES, SAVES & SKILLS ==================== */
@@ -980,21 +1075,52 @@
 
 /* ==================== ROLL TEMPLATE: &{template:dnd55e} ==================== */
 .sheet-rolltemplate-dnd55e .sheet-rt-card {
-  background: #ffffff;
-  color: #1e293b;
-  border: 1px solid #cbd5e1;
+  background: #1c212b;
+  color: #e5e7eb;
+  border: 1px solid #c8a254;
   border-radius: 6px;
   overflow: hidden;
   font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
   font-size: 12px;
-  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.12);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
+}
+
+.sheet-rolltemplate-dnd55e .sheet-rt-banner {
+  position: relative;
+  height: 30px;
+  overflow: hidden;
+  background: #0b0d12;
+  border-bottom: 1px solid rgba(200, 162, 84, 0.45);
+}
+
+.sheet-rolltemplate-dnd55e .sheet-rt-banner-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 35%;
+  opacity: 0.45;
+  display: block;
+}
+
+.sheet-rolltemplate-dnd55e .sheet-rt-banner-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #c8a254;
+  text-shadow: 0 1px 3px #000000;
 }
 
 .sheet-rolltemplate-dnd55e .sheet-rt-header {
-  background: #1e293b;
-  color: #f8fafc;
+  background: #13161c;
+  color: #f3efe6;
   padding: 7px 10px;
-  border-bottom: 2px solid #991b1b;
+  border-bottom: 2px solid #a6262c;
 }
 
 .sheet-rolltemplate-dnd55e .sheet-rt-title {
@@ -1033,12 +1159,12 @@
   justify-content: space-between;
   align-items: center;
   padding: 4px 0;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid #2f3746;
 }
 
 .sheet-rolltemplate-dnd55e .sheet-rt-label {
   font-weight: 600;
-  color: #475569;
+  color: #9ca3af;
 }
 
 .sheet-rolltemplate-dnd55e .sheet-rt-val {
@@ -1047,36 +1173,36 @@
 }
 
 .sheet-rolltemplate-dnd55e .sheet-rt-crit {
-  color: #15803d;
+  color: #4ade80;
 }
 
 .sheet-rolltemplate-dnd55e .sheet-rt-fumble {
-  color: #b91c1c;
+  color: #f87171;
 }
 
 .sheet-rolltemplate-dnd55e .sheet-rt-mastery {
   margin-top: 6px;
   padding: 6px 8px;
-  background: #fef3c7;
-  border-left: 3px solid #d97706;
+  background: rgba(200, 162, 84, 0.14);
+  border-left: 3px solid #c8a254;
   border-radius: 3px;
 }
 
 .sheet-rolltemplate-dnd55e .sheet-rt-mastery-title {
   font-weight: 700;
-  color: #92400e;
+  color: #c8a254;
   margin-bottom: 2px;
 }
 
 .sheet-rolltemplate-dnd55e .sheet-rt-mastery-desc {
   font-size: 11px;
-  color: #78350f;
+  color: #e5e7eb;
 }
 
 .sheet-rolltemplate-dnd55e .sheet-rt-desc {
   margin-top: 6px;
   font-size: 11px;
-  color: #334155;
+  color: #d1d5db;
   white-space: pre-wrap;
 }
 

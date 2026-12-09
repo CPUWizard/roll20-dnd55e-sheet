@@ -1,12 +1,16 @@
 /*
   File:          ddb_55e_importer.js
-  Version:       v1.0.0
+  Version:       v1.1.0
   Created:       2026-12-08
   Last Modified: 2026-12-08
   Description:   Roll20 Pro Mod (API) Sandbox v1.5+ D&D Beyond Character JSON Importer
                  for the D&D 5.5e (2024 Rules) Custom Character Sheet (dnd55e_sheet.html).
 
   CHANGELOG:
+  - v1.1.0 (2026-12-08): Updated base_speed alongside speed during import (respecting
+    speed_override !== '1' and 2024 exhaustion -5 ft/level math), initialized show_desc: '0'
+    on imported repeating_traits, repeating_feats, and repeating_spells rows, and bumped
+    version metadata to 1.1.0.
   - v1.0.0 (2026-12-08): Initial production release. Added !ddb-import (--char, --handout),
     Roll20 rich-text HTML stripping from Handout gmnotes/notes, D&D Beyond JSON validation
     (stats and classes arrays), whispered interactive !ddb-confirm <token> overwrite guard when
@@ -18,7 +22,7 @@
 const DDB55eImporter = (() => {
   "use strict";
 
-  const VERSION = "1.0.0";
+  const VERSION = "1.1.0";
   const DEFAULT_HANDOUT = "DDB Import";
   const CONFIRM_TTL_MS = 10 * 60 * 1000;
 
@@ -637,9 +641,11 @@ const DDB55eImporter = (() => {
         walkSpeed += m.value;
       }
     });
-    setAttr(charId, attrMap, "speed", walkSpeed);
+    setAttr(charId, attrMap, "base_speed", walkSpeed);
     const exLevel = attrMap.exhaustion ? parseInt(attrMap.exhaustion.get("current"), 10) || 0 : 0;
-    setAttr(charId, attrMap, "speed_effective", Math.max(0, walkSpeed - 5 * exLevel));
+    if (!isOverrideActive(attrMap, "speed_override")) {
+      setAttr(charId, attrMap, "speed", Math.max(0, walkSpeed - 5 * exLevel));
+    }
 
     const sensesList = [];
     allMods.forEach((m) => {
@@ -736,6 +742,7 @@ const DDB55eImporter = (() => {
         trait_name: def.name || "Species Trait",
         trait_source: "Species",
         trait_description: desc,
+        show_desc: "0",
         manual_lock: "0"
       });
       traitsAdded++;
@@ -753,6 +760,7 @@ const DDB55eImporter = (() => {
           trait_name: bgName ? `Background: ${bgName}` : "Background Feature",
           trait_source: "Background",
           trait_description: bgPieces.join("\n\n"),
+          show_desc: "0",
           manual_lock: "0"
         });
         traitsAdded++;
@@ -771,6 +779,7 @@ const DDB55eImporter = (() => {
           trait_name: def.name || "Class Feature",
           trait_source: isSub ? "Subclass" : "Class",
           trait_description: stripHtml(def.description || def.snippet || ""),
+          show_desc: "0",
           manual_lock: "0"
         });
         traitsAdded++;
@@ -788,6 +797,7 @@ const DDB55eImporter = (() => {
         feat_category: classifyFeatCategory(feat),
         feat_source: "D&D Beyond",
         feat_description: stripHtml(def.description || def.snippet || ""),
+        show_desc: "0",
         manual_lock: "0"
       });
       featsAdded++;
@@ -1003,6 +1013,7 @@ const DDB55eImporter = (() => {
         spell_crit_damage: "",
         spell_roll_output: rollParts.join(" "),
         spell_description: stripHtml(def.description || ""),
+        show_desc: "0",
         manual_lock: "0"
       });
       spellsAdded++;

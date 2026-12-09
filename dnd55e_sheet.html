@@ -1,11 +1,17 @@
 <!--
   File:          dnd55e_sheet.html
-  Version:       v1.0.0
+  Version:       v1.1.0
   Created:       2026-12-08
   Last Modified: 2026-12-08
   Description:   Roll20 Custom Character Sheet for D&D 5.5e (2024 Core Rules)
 
   CHANGELOG:
+  - v1.1.0 (2026-12-08): Added "Empire of the Moon II: Necromantic Boogaloo" campaign banner
+    with GitHub-hosted crest (assets/campaign_logo.png) and roll-template banner; set Dark
+    (Blood Moon) mode as default theme; wired 2024 Exhaustion (0-6) to reduce attr_speed
+    by 5 ft/level from attr_base_speed unless attr_speed_override is checked; added
+    collapsible Details drawers (attr_show_desc) on repeating Feats, Traits, and Spells,
+    plus styled OVR and LOCK pill badges.
   - v1.0.0 (2026-12-08): Initial production release. Implemented 4-tab layout (Core & Combat,
     Features/Feats/Traits, Spellcasting, Inventory & Overrides), Light/Dark theme switcher
     (theme_mode), Roll Mode selector (Normal/Advantage/Disadvantage), Heroic Inspiration, Death
@@ -16,7 +22,7 @@
 
 <div class="sheet-wrapper">
   <!-- Persistent UI State Inputs (used by CSS attribute selectors) -->
-  <input type="hidden" class="sheet-theme-state" name="attr_theme_mode" value="light" />
+  <input type="hidden" class="sheet-theme-state" name="attr_theme_mode" value="dark" />
   <input type="hidden" class="sheet-tab-state" name="attr_sheet_tab" value="core" />
 
   <!-- Derived Roll State Defaults -->
@@ -28,6 +34,16 @@
   <div class="sheet-shell">
     <!-- ==================== HEADER BAR ==================== -->
     <header class="sheet-header">
+      <div class="sheet-campaign-banner">
+        <div class="sheet-campaign-crest-frame">
+          <img src="https://raw.githubusercontent.com/CPUWizard/roll20-dnd55e-sheet/main/assets/campaign_logo.png" alt="Empire of the Moon II Crest" class="sheet-campaign-crest-img" />
+        </div>
+        <div class="sheet-campaign-titles">
+          <div class="sheet-campaign-kicker">D&amp;D 5.5e (2024 Core Rules) &bull; Campaign Sheet</div>
+          <div class="sheet-campaign-name">Empire of the Moon II: Necromantic Boogaloo</div>
+        </div>
+      </div>
+
       <div class="sheet-brand-row">
         <div class="sheet-identity-block">
           <div class="sheet-title-tag">D&amp;D 5.5e (2024)</div>
@@ -109,7 +125,7 @@
                   <input type="number" name="attr_pb" value="2" class="sheet-pb-input" />
                   <label class="sheet-lock-mini" title="Manual Override PB (pb_override)">
                     <input type="checkbox" name="attr_pb_override" value="1" />
-                    <span class="sheet-lock-icon">OVR</span>
+                    <span class="sheet-ovr-badge">OVR</span>
                   </label>
                 </div>
               </div>
@@ -237,7 +253,7 @@
                 <h3>Skills</h3>
                 <label class="sheet-lock-mini" title="Manual Override Skills &amp; Passive Perception (skills_override)">
                   <input type="checkbox" name="attr_skills_override" value="1" />
-                  <span class="sheet-lock-icon">OVR</span>
+                  <span class="sheet-ovr-badge">OVR</span>
                 </label>
               </div>
               <div class="sheet-skill-legend">
@@ -365,7 +381,7 @@
                   <span>AC</span>
                   <label class="sheet-lock-mini" title="Manual Override AC (ac_override)">
                     <input type="checkbox" name="attr_ac_override" value="1" />
-                    <span class="sheet-lock-icon">OVR</span>
+                    <span class="sheet-ovr-badge">OVR</span>
                   </label>
                 </div>
                 <input type="number" name="attr_ac" value="10" class="sheet-vital-big" />
@@ -389,7 +405,7 @@
                   <button type="roll" class="sheet-roll-title" name="roll_initiative" value="&{template:dnd55e} {{charname=@{character_name}}} {{title=Initiative}} {{subtitle=Turn Order}} {{mode=@{roll_mode_label}}} {{roll=[[@{d20_expr} + @{initiative} + @{exhaustion_penalty} &{tracker}]]}}">Initiative</button>
                   <label class="sheet-lock-mini" title="Manual Override Initiative (init_override)">
                     <input type="checkbox" name="attr_init_override" value="1" />
-                    <span class="sheet-lock-icon">OVR</span>
+                    <span class="sheet-ovr-badge">OVR</span>
                   </label>
                 </div>
                 <input type="number" name="attr_initiative" value="0" class="sheet-vital-big" />
@@ -406,11 +422,15 @@
               <div class="sheet-vital-box">
                 <div class="sheet-vital-top">
                   <span>Speed</span>
+                  <label class="sheet-lock-mini" title="Manual Override Speed (speed_override)">
+                    <input type="checkbox" name="attr_speed_override" value="1" />
+                    <span class="sheet-ovr-badge">OVR</span>
+                  </label>
                 </div>
-                <input type="number" name="attr_speed_effective" value="30" readonly class="sheet-vital-big" />
+                <input type="number" name="attr_speed" value="30" class="sheet-vital-big" />
                 <div class="sheet-speed-sub">
                   <span>Base</span>
-                  <input type="number" name="attr_speed" value="30" class="sheet-misc-input" />
+                  <input type="number" name="attr_base_speed" value="30" class="sheet-misc-input" />
                   <span>ft</span>
                 </div>
               </div>
@@ -514,7 +534,7 @@
                     </div>
                     <label class="sheet-lock-mini" title="Manual Lock: Prevents DDB Importer from overwriting this row">
                       <input type="checkbox" name="attr_manual_lock" value="1" />
-                      <span class="sheet-lock-icon">LOCK</span>
+                      <span class="sheet-lock-badge">LOCK</span>
                     </label>
                   </div>
 
@@ -595,6 +615,7 @@
             </div>
             <fieldset class="repeating_feats">
               <div class="sheet-repeat-card">
+                <input type="hidden" class="sheet-desc-state" name="attr_show_desc" value="0" />
                 <div class="sheet-repeat-head">
                   <button type="roll" class="sheet-roll-pill" name="roll_feat" value="&{template:dnd55e} {{charname=@{character_name}}} {{title=@{feat_name}}} {{subtitle=@{feat_category} (@{feat_source})}} {{desc=@{feat_description}}}">Show</button>
                   <input type="text" name="attr_feat_name" placeholder="Feat Name" class="sheet-grow" />
@@ -605,9 +626,13 @@
                     <option value="Epic Boon">Epic Boon</option>
                     <option value="Other">Other</option>
                   </select>
+                  <label class="sheet-desc-toggle" title="Show / Hide Details">
+                    <input type="checkbox" name="attr_show_desc" value="1" />
+                    <span class="sheet-desc-toggle-label">Details</span>
+                  </label>
                   <label class="sheet-lock-mini" title="Manual Lock: Prevents DDB Importer from overwriting this row">
                     <input type="checkbox" name="attr_manual_lock" value="1" />
-                    <span class="sheet-lock-icon">LOCK</span>
+                    <span class="sheet-lock-badge">LOCK</span>
                   </label>
                 </div>
                 <div class="sheet-repeat-subrow">
@@ -620,7 +645,9 @@
                     <input type="text" name="attr_feat_recharge" placeholder="SR / LR" class="sheet-recharge-in" />
                   </div>
                 </div>
-                <textarea name="attr_feat_description" rows="2" placeholder="Feat rules and benefits..."></textarea>
+                <div class="sheet-desc-drawer">
+                  <textarea name="attr_feat_description" rows="2" placeholder="Feat rules and benefits..."></textarea>
+                </div>
               </div>
             </fieldset>
           </div>
@@ -633,6 +660,7 @@
             </div>
             <fieldset class="repeating_traits">
               <div class="sheet-repeat-card">
+                <input type="hidden" class="sheet-desc-state" name="attr_show_desc" value="0" />
                 <div class="sheet-repeat-head">
                   <button type="roll" class="sheet-roll-pill" name="roll_trait" value="&{template:dnd55e} {{charname=@{character_name}}} {{title=@{trait_name}}} {{subtitle=@{trait_source}}} {{desc=@{trait_description}}}">Show</button>
                   <input type="text" name="attr_trait_name" placeholder="Feature or Trait Name" class="sheet-grow" />
@@ -643,9 +671,13 @@
                     <option value="Background">Background</option>
                     <option value="Other">Other</option>
                   </select>
+                  <label class="sheet-desc-toggle" title="Show / Hide Details">
+                    <input type="checkbox" name="attr_show_desc" value="1" />
+                    <span class="sheet-desc-toggle-label">Details</span>
+                  </label>
                   <label class="sheet-lock-mini" title="Manual Lock: Prevents DDB Importer from overwriting this row">
                     <input type="checkbox" name="attr_manual_lock" value="1" />
-                    <span class="sheet-lock-icon">LOCK</span>
+                    <span class="sheet-lock-badge">LOCK</span>
                   </label>
                 </div>
                 <div class="sheet-repeat-subrow">
@@ -657,7 +689,9 @@
                     <input type="text" name="attr_trait_recharge" placeholder="Short / Long Rest" class="sheet-recharge-in" />
                   </div>
                 </div>
-                <textarea name="attr_trait_description" rows="2" placeholder="Feature or trait description..."></textarea>
+                <div class="sheet-desc-drawer">
+                  <textarea name="attr_trait_description" rows="2" placeholder="Feature or trait description..."></textarea>
+                </div>
               </div>
             </fieldset>
           </div>
@@ -702,7 +736,7 @@
                   <label>Spell Save DC</label>
                   <label class="sheet-lock-mini" title="Manual Override Spell Save DC (spell_dc_override)">
                     <input type="checkbox" name="attr_spell_dc_override" value="1" />
-                    <span class="sheet-lock-icon">OVR</span>
+                    <span class="sheet-ovr-badge">OVR</span>
                   </label>
                 </div>
                 <div class="sheet-metric-inputs">
@@ -715,7 +749,7 @@
                   <label>Spell Attack Bonus</label>
                   <label class="sheet-lock-mini" title="Manual Override Spell Attack (spell_atk_override)">
                     <input type="checkbox" name="attr_spell_atk_override" value="1" />
-                    <span class="sheet-lock-icon">OVR</span>
+                    <span class="sheet-ovr-badge">OVR</span>
                   </label>
                 </div>
                 <div class="sheet-metric-inputs">
@@ -752,6 +786,7 @@
           </div>
           <fieldset class="repeating_spells">
             <div class="sheet-repeat-card">
+              <input type="hidden" class="sheet-desc-state" name="attr_show_desc" value="0" />
               <input type="hidden" name="attr_spell_crit_damage" value="" />
               <input type="hidden" name="attr_spell_roll_output" value="" />
 
@@ -775,9 +810,13 @@
                   <option value="9">9th</option>
                 </select>
                 <input type="text" name="attr_spell_school" placeholder="School" class="sheet-school-in" />
+                <label class="sheet-desc-toggle" title="Show / Hide Details">
+                  <input type="checkbox" name="attr_show_desc" value="1" />
+                  <span class="sheet-desc-toggle-label">Details</span>
+                </label>
                 <label class="sheet-lock-mini" title="Manual Lock: Prevents DDB Importer from overwriting this row">
                   <input type="checkbox" name="attr_manual_lock" value="1" />
-                  <span class="sheet-lock-icon">LOCK</span>
+                  <span class="sheet-lock-badge">LOCK</span>
                 </label>
               </div>
 
@@ -813,7 +852,9 @@
                 <div><label>Damage / Heal</label><input type="text" name="attr_spell_damage" placeholder="8d6" /></div>
                 <div><label>Dmg Type</label><input type="text" name="attr_spell_damage_type" placeholder="Fire" /></div>
               </div>
-              <textarea name="attr_spell_description" rows="2" placeholder="Spell rules and higher-level scaling..."></textarea>
+              <div class="sheet-desc-drawer">
+                <textarea name="attr_spell_description" rows="2" placeholder="Spell rules and higher-level scaling..."></textarea>
+              </div>
             </div>
           </fieldset>
         </div>
@@ -851,6 +892,7 @@
               <label class="sheet-override-item"><input type="checkbox" name="attr_pb_override" value="1" /><span>Proficiency Bonus Override (<code>pb_override</code>)</span></label>
               <label class="sheet-override-item"><input type="checkbox" name="attr_ac_override" value="1" /><span>Armor Class Override (<code>ac_override</code>)</span></label>
               <label class="sheet-override-item"><input type="checkbox" name="attr_init_override" value="1" /><span>Initiative Override (<code>init_override</code>)</span></label>
+              <label class="sheet-override-item"><input type="checkbox" name="attr_speed_override" value="1" /><span>Speed Override (<code>speed_override</code>)</span></label>
               <label class="sheet-override-item"><input type="checkbox" name="attr_skills_override" value="1" /><span>Skills &amp; Passive Override (<code>skills_override</code>)</span></label>
               <label class="sheet-override-item"><input type="checkbox" name="attr_spell_dc_override" value="1" /><span>Spell Save DC Override (<code>spell_dc_override</code>)</span></label>
               <label class="sheet-override-item"><input type="checkbox" name="attr_spell_atk_override" value="1" /><span>Spell Attack Override (<code>spell_atk_override</code>)</span></label>
@@ -858,8 +900,8 @@
             <div class="sheet-theme-sync-row">
               <label>Theme Mode</label>
               <select name="attr_theme_mode">
-                <option value="light">Light Theme</option>
-                <option value="dark">Dark Theme</option>
+                <option value="dark" selected>Dark (Blood Moon)</option>
+                <option value="light">Light (Parchment)</option>
               </select>
             </div>
             <div class="sheet-ddb-meta">
@@ -889,7 +931,7 @@
                 </div>
                 <label class="sheet-lock-mini" title="Manual Lock: Prevents DDB Importer from overwriting this row">
                   <input type="checkbox" name="attr_manual_lock" value="1" />
-                  <span class="sheet-lock-icon">LOCK</span>
+                  <span class="sheet-lock-badge">LOCK</span>
                 </label>
               </div>
               <textarea name="attr_item_description" rows="2" placeholder="Item description, properties, or notes..."></textarea>
@@ -905,6 +947,10 @@
 <!-- ==================== ROLL TEMPLATE: &{template:dnd55e} ==================== -->
 <rolltemplate class="sheet-rolltemplate-dnd55e">
   <div class="sheet-rt-card">
+    <div class="sheet-rt-banner">
+      <img src="https://raw.githubusercontent.com/CPUWizard/roll20-dnd55e-sheet/main/assets/campaign_logo.png" alt="" class="sheet-rt-banner-img" />
+      <span class="sheet-rt-banner-label">Empire of the Moon II</span>
+    </div>
     <div class="sheet-rt-header">
       <div class="sheet-rt-title">{{title}}</div>
       {{#subtitle}}<div class="sheet-rt-subtitle">{{subtitle}}</div>{{/subtitle}}
@@ -1057,22 +1103,29 @@
   };
   on("change:roll_mode", updateRollMode);
 
-  // Exhaustion (0-6): -2 D20 penalty & -5 ft Speed per level
+  // Exhaustion (0-6): -2 D20 penalty & -5 ft Speed per level from base_speed (unless speed_override)
   const updateExhaustionAndSpeed = () => {
-    getAttrs(["exhaustion", "speed"], (v) => {
+    getAttrs(["exhaustion", "base_speed", "speed", "speed_override"], (v) => {
       const ex = Math.max(0, Math.min(6, toInt(v.exhaustion, 0)));
-      const baseSpeed = Math.max(0, toInt(v.speed, 30));
+      const fallbackBase = toInt(v.speed, 30);
+      const baseSpeed = Math.max(0, toInt(v.base_speed, fallbackBase));
       const d20Penalty = -2 * ex;
       const speedPenalty = -5 * ex;
-      setAttrs({
+      const updates = {
         exhaustion: ex,
         exhaustion_penalty: d20Penalty,
-        exhaustion_speed_penalty: speedPenalty,
-        speed_effective: Math.max(0, baseSpeed + speedPenalty)
-      });
+        exhaustion_speed_penalty: speedPenalty
+      };
+      if (v.base_speed === undefined || v.base_speed === "") {
+        updates.base_speed = baseSpeed;
+      }
+      if (v.speed_override !== "1") {
+        updates.speed = Math.max(0, baseSpeed + speedPenalty);
+      }
+      setAttrs(updates);
     });
   };
-  on("change:exhaustion change:speed", updateExhaustionAndSpeed);
+  on("change:exhaustion change:base_speed change:speed_override", updateExhaustionAndSpeed);
 
   // Core Character Sheet Calculations
   const recalcCoreStats = () => {

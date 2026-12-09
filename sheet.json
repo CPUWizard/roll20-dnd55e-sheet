@@ -3,8 +3,8 @@
   "css": "dnd55e_sheet.css",
   "authors": "Custom D&D 5.5e Sheet Project",
   "roll20userid": "",
-  "preview": "",
-  "instructions": "Custom D&D 5.5e (2024 Rules) character sheet with Light/Dark themes, manual override locks, 2024 Weapon Mastery support, and companion ddb_55e_importer.js Roll20 Mod (API) script.",
+  "preview": "assets/campaign_logo.png",
+  "instructions": "Custom D&D 5.5e (2024 Rules) character sheet for Empire of the Moon II: Necromantic Boogaloo with Dark (Blood Moon) default theme, Light (Parchment) toggle, manual override locks, 2024 Weapon Mastery support, 2024 Exhaustion math, and companion ddb_55e_importer.js Roll20 Mod (API) script.",
   "legacy": false,
-  "version": "1.0.0"
+  "version": "1.1.0"
 }

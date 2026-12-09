@@ -3,6 +3,17 @@
 All notable changes to this project are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-08
+### Added
+- `assets/campaign_logo.png`: Added campaign crest for **Empire of the Moon II: Necromantic Boogaloo**, hosted via GitHub raw URL (`https://raw.githubusercontent.com/CPUWizard/roll20-dnd55e-sheet/main/assets/campaign_logo.png`).
+- `dnd55e_sheet.html`: Added the framed campaign banner header and cropped `&{template:dnd55e}` roll-template banner; added collapsible `Details` checkboxes (`attr_show_desc`) on repeating Feats, Class Traits, and Spells; added `attr_base_speed` and `attr_speed_override` (`OVR` badge) alongside `LOCK` pill badges.
+- `dnd55e_sheet.css`: Added styling for `.sheet-campaign-banner`, `.sheet-campaign-crest-frame`, `.sheet-ovr-badge`, `.sheet-lock-badge`, `.sheet-desc-drawer`, and `.sheet-rt-banner`.
+
+### Changed
+- `dnd55e_sheet.html` & `dnd55e_sheet.css`: Set Dark (Blood Moon) mode (`#13161c` base, `#1c212b` cards, `#c8a254` gold trim, `#a6262c` crimson accents) as the default theme (`attr_theme_mode="dark"`), scoping Light (Parchment) mode to `.sheet-theme-state[value="light"] ~ .sheet-shell`. Wired 2024 Exhaustion (`0–6`) to reduce `attr_speed` by `5 ft.` per level from `attr_base_speed` unless `attr_speed_override` is checked.
+- `ddb_55e_importer.js`: Updated `base_speed` alongside `speed` during import (when `speed_override !== '1'`), initialized `show_desc` (`"0"`) on imported repeating Feats, Traits, and Spells rows, and bumped version metadata to `1.1.0`.
+- `sheet.json` & `README.md`: Updated version references to `v1.1.0`, set `"preview": "assets/campaign_logo.png"`, and documented GitHub public-repository hosting requirements for the raw logo URL.
+
 ## [1.0.0] - 2026-12-08
 ### Added
 - `dnd55e_sheet.html`: Initial v1.0.0 4-tab D&D 5.5e (2024) Roll20 character sheet with Light/Dark theme switcher, Roll Mode selector (`Normal`/`Advantage`/`Disadvantage`), Heroic Inspiration, Death Saves, Exhaustion (0–6), sheetworker calculations, explicit manual overrides (`pb_override`, `ac_override`, `init_override`, `skills_override`, `spell_dc_override`, `spell_atk_override`), repeating sections with `manual_lock`, 2024 Weapon Mastery descriptions, and `&{template:dnd55e}` roll template.
