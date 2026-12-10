@@ -1,12 +1,16 @@
 /*
   File:          ddb_55e_importer.js
-  Version:       v1.2.3
+  Version:       v1.2.5
   Created:       2026-12-08
-  Last Modified: 2026-12-09
+  Last Modified: 2026-12-10
   Description:   Roll20 Pro Mod (API) Sandbox v1.5+ D&D Beyond Character JSON Importer
                  for the D&D 5.5e (2024 Rules) Custom Character Sheet (dnd55e_sheet.html).
 
   CHANGELOG:
+  - v1.2.5 (2026-12-10): Added automatic extraction of spell damage, healing, temporary HP,
+    2024 cantrip character-level scaling, primary spellcasting ability bonuses (usePrimaryStat /
+    statId), critical dice, and chat roll damage tokens ({{damage}}, {{damage_type}},
+    {{crit_damage}}) from sp.definition.modifiers during !ddb-import.
   - v1.2.3 (2026-12-09): Added class spellRules.levelSpellSlots fallback for standard
     single-class and multiclass spellcasters as well as Warlock Pact Magic progression
     when D&D Beyond's top-level spellSlots or pactMagic tracker reports available: 0,
@@ -34,7 +38,7 @@
 const DDB55eImporter = (() => {
   "use strict";
 
-  const VERSION = "1.2.3";
+  const VERSION = "1.2.5";
   const DEFAULT_HANDOUT = "DDB Import";
   const CONFIRM_TTL_MS = 10 * 60 * 1000;
 
@@ -662,6 +666,8 @@ const DDB55eImporter = (() => {
     const hitDiceParts = [];
     let primarySpellAbilityId = null;
 
+    const classSpellAbilityById = {};
+
     ddb.classes.forEach((cls) => {
       const lvl = Number(cls.level || 1);
       totalLevel += lvl;
@@ -673,8 +679,15 @@ const DDB55eImporter = (() => {
       if (cls.definition && cls.definition.hitDice) {
         hitDiceParts.push(`${lvl}d${cls.definition.hitDice}`);
       }
-      if (!primarySpellAbilityId && cls.definition && cls.definition.spellCastingAbilityId) {
-        primarySpellAbilityId = cls.definition.spellCastingAbilityId;
+      const clsSpellAbId =
+        (cls.definition && cls.definition.spellCastingAbilityId) ||
+        (cls.subclassDefinition && cls.subclassDefinition.spellCastingAbilityId) ||
+        null;
+      if (cls.id && clsSpellAbId) {
+        classSpellAbilityById[cls.id] = clsSpellAbId;
+      }
+      if (!primarySpellAbilityId && clsSpellAbId) {
+        primarySpellAbilityId = clsSpellAbId;
       }
     });
 
@@ -1097,21 +1110,165 @@ const DDB55eImporter = (() => {
       setAttr(charId, attrMap, "pact_slots_expended", pactSlots.expended);
     }
 
+    const formatModifierDie = (m) => {
+      if (!m) return "";
+      const die = m.die;
+      if (die) {
+        if (typeof die.diceString === "string" && die.diceString.trim()) {
+          return die.diceString.trim();
+        }
+        if (die.diceCount && die.diceValue) {
+          let expr = `${die.diceCount}d${die.diceValue}`;
+          if (typeof die.fixedValue === "number" && die.fixedValue !== 0) {
+            expr += die.fixedValue > 0 ? ` + ${die.fixedValue}` : ` - ${Math.abs(die.fixedValue)}`;
+          }
+          return expr;
+        }
+        if (typeof die.fixedValue === "number") {
+          return String(die.fixedValue);
+        }
+      }
+      if (typeof m.value === "number") return String(m.value);
+      if (typeof m.fixedValue === "number") return String(m.fixedValue);
+      return "";
+    };
+
+    const extractSpellEffect = (def, charLevel, abilityMods, castingAbilityId) => {
+      const defMods = Array.isArray(def.modifiers) ? def.modifiers : [];
+      const damageMods = defMods.filter((m) => m && m.type === "damage" && formatModifierDie(m));
+      const healMods = defMods.filter(
+        (m) =>
+          m &&
+          m.type === "bonus" &&
+          (m.subType === "hit-points" || m.subType === "temporary-hit-points") &&
+          (formatModifierDie(m) || m.usePrimaryStat || m.statId)
+      );
+
+      const primaryMod = damageMods[0] || healMods[0] || null;
+      if (!primaryMod) {
+        if (typeof def.healing === "string" && def.healing.trim()) {
+          return { damageFormula: def.healing.trim(), damageType: "Healing" };
+        }
+        if (Array.isArray(def.healingDice) && def.healingDice.length > 0) {
+          const hd = def.healingDice[0];
+          const hdStr = typeof hd === "string" ? hd.trim() : (hd && hd.diceString ? String(hd.diceString).trim() : "");
+          if (hdStr) return { damageFormula: hdStr, damageType: "Healing" };
+        }
+        if (Array.isArray(def.tempHpDice) && def.tempHpDice.length > 0) {
+          const td = def.tempHpDice[0];
+          const tdStr = typeof td === "string" ? td.trim() : (td && td.diceString ? String(td.diceString).trim() : "");
+          if (tdStr) return { damageFormula: tdStr, damageType: "Temp HP" };
+        }
+        return { damageFormula: "", damageType: "" };
+      }
+
+      const baseFormula = formatModifierDie(primaryMod);
+      let damageFormula = baseFormula;
+
+      // Apply character-level cantrip scaling (e.g. Level 5 / 11 / 17)
+      if (Number(def.level || 0) === 0 || def.scaleType === "characterlevel") {
+        const higherDefs =
+          primaryMod.atHigherLevels && Array.isArray(primaryMod.atHigherLevels.higherLevelDefinitions)
+            ? primaryMod.atHigherLevels.higherLevelDefinitions
+            : [];
+        let bestTierLevel = -1;
+        higherDefs.forEach((h) => {
+          if (!h) return;
+          const reqLvl = Number(h.level || 0);
+          const hDice = h.dice;
+          const scaledExpr =
+            (hDice && typeof hDice.diceString === "string" && hDice.diceString.trim()) ||
+            (hDice && hDice.diceCount && hDice.diceValue ? `${hDice.diceCount}d${hDice.diceValue}` : "") ||
+            (typeof h.value === "number" ? String(h.value) : "");
+          if (scaledExpr && reqLvl <= charLevel && reqLvl > bestTierLevel) {
+            bestTierLevel = reqLvl;
+            damageFormula = scaledExpr;
+          }
+        });
+      }
+
+      // Append primary spellcasting stat or explicit statId modifier when flagged
+      let bonusStatId = null;
+      if (primaryMod.statId && STAT_MAP[primaryMod.statId]) {
+        bonusStatId = primaryMod.statId;
+      } else if (primaryMod.usePrimaryStat === true && castingAbilityId && STAT_MAP[castingAbilityId]) {
+        bonusStatId = castingAbilityId;
+      }
+
+      if (bonusStatId) {
+        const abKey = STAT_MAP[bonusStatId];
+        const statBonus = typeof abilityMods[abKey] === "number" ? abilityMods[abKey] : 0;
+        if (statBonus !== 0) {
+          if (damageFormula) {
+            damageFormula += statBonus > 0 ? ` + ${statBonus}` : ` - ${Math.abs(statBonus)}`;
+          } else {
+            damageFormula = String(statBonus);
+          }
+        }
+      }
+
+      let damageType = "";
+      if (primaryMod.type === "damage") {
+        const distinctTypes = [];
+        damageMods.forEach((dm) => {
+          if (formatModifierDie(dm) === baseFormula) {
+            const label =
+              dm.friendlySubtypeName ||
+              (dm.subType ? dm.subType.charAt(0).toUpperCase() + dm.subType.slice(1) : "");
+            if (label && !distinctTypes.includes(label)) {
+              distinctTypes.push(label);
+            }
+          }
+        });
+        if (distinctTypes.length >= 3) {
+          damageType = "Variable";
+        } else if (distinctTypes.length === 2 && distinctTypes.join("/").length <= 16) {
+          damageType = distinctTypes.join("/");
+        } else {
+          damageType = distinctTypes[0] || "";
+        }
+      } else {
+        damageType = primaryMod.subType === "temporary-hit-points" ? "Temp HP" : "Healing";
+      }
+
+      return { damageFormula, damageType };
+    };
+
     const rawSpells = [];
     if (Array.isArray(ddb.classSpells)) {
       ddb.classSpells.forEach((cs) => {
-        if (cs && Array.isArray(cs.spells)) rawSpells.push(...cs.spells);
+        if (cs && Array.isArray(cs.spells)) {
+          const classCastAbId = (cs.characterClassId && classSpellAbilityById[cs.characterClassId]) || primarySpellAbilityId;
+          cs.spells.forEach((sp) => {
+            if (sp) {
+              rawSpells.push({
+                sp,
+                castingAbilityId: sp.spellCastingAbilityId || classCastAbId || primarySpellAbilityId
+              });
+            }
+          });
+        }
       });
     }
     if (ddb.spells && typeof ddb.spells === "object") {
       Object.keys(ddb.spells).forEach((src) => {
-        if (Array.isArray(ddb.spells[src])) rawSpells.push(...ddb.spells[src]);
+        if (Array.isArray(ddb.spells[src])) {
+          ddb.spells[src].forEach((sp) => {
+            if (sp) {
+              rawSpells.push({
+                sp,
+                castingAbilityId: sp.spellCastingAbilityId || primarySpellAbilityId
+              });
+            }
+          });
+        }
       });
     }
 
     let spellsAdded = 0;
     const seenSpells = new Set();
-    rawSpells.forEach((sp) => {
+    rawSpells.forEach((entry) => {
+      const sp = entry.sp;
       const def = sp && sp.definition;
       if (!def || !def.name) return;
       const dedupeKey = `${def.name.toLowerCase()}|${def.level || 0}`;
@@ -1147,11 +1304,26 @@ const DDB55eImporter = (() => {
         }
       }
 
+      const { damageFormula, damageType } = extractSpellEffect(
+        def,
+        totalLevel,
+        mods,
+        entry.castingAbilityId
+      );
+      const critDmg = atkType === "Attack" && damageFormula ? extractDiceOnly(damageFormula) : "";
+
       const rollParts = [];
       if (atkType === "Attack") {
         rollParts.push("{{roll=[[@{d20_expr} + @{spell_attack_bonus} + @{exhaustion_penalty}]]}}");
       } else if (atkType === "Save") {
         rollParts.push("{{save_dc=@{spell_save_dc}}} {{save_ability=@{spell_save_ability}}}");
+      }
+
+      if (damageFormula) {
+        rollParts.push("{{damage=[[@{spell_damage}]]}} {{damage_type=@{spell_damage_type}}}");
+        if (atkType === "Attack" && critDmg) {
+          rollParts.push(`{{crit_damage=[[${critDmg}]]}}`);
+        }
       }
 
       addRepeatingRow(charId, attrMap, "repeating_spells", {
@@ -1167,9 +1339,9 @@ const DDB55eImporter = (() => {
         spell_ritual: def.ritual ? "1" : "0",
         spell_attack_type: atkType,
         spell_save_ability: saveAb,
-        spell_damage: "",
-        spell_damage_type: "",
-        spell_crit_damage: "",
+        spell_damage: damageFormula,
+        spell_damage_type: damageType,
+        spell_crit_damage: critDmg,
         spell_roll_output: rollParts.join(" "),
         spell_description: stripHtml(def.description || ""),
         show_desc: "0",

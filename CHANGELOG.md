@@ -3,6 +3,11 @@
 All notable changes to this project are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.5] - 2026-12-10
+### Fixed
+- `ddb_55e_importer.js`: Added automatic extraction of spell damage (`type: "damage"`), healing (`subType: "hit-points"`), temporary HP (`subType: "temporary-hit-points"`), 2024 character-level cantrip scaling (`higherLevelDefinitions`), primary spellcasting ability bonuses (`usePrimaryStat` / `statId`), critical hit dice (`spell_crit_damage`), and chat roll output tokens (`{{damage}}`, `{{damage_type}}`, `{{crit_damage}}`) from `sp.definition.modifiers` during `!ddb-import` (leaving `dnd55e_sheet.html` `v1.2.1` and `dnd55e_sheet.css` `v1.2.4` untouched).
+- `README.md`: Updated `ddb_55e_importer.js` documentation to `v1.2.5`.
+
 ## [1.2.4] - 2026-12-10
 ### Fixed
 - `dnd55e_sheet.css`: CSS-only roll template update (preserving `dnd55e_sheet.html` `v1.2.1` and `ddb_55e_importer.js` `v1.2.3` untouched). Styled `.sheet-rolltemplate-dnd55e .inlinerollresult` (including `.sheet-rolltemplate-darkmode`) in the Blood Moon & Antique Gold theme (`#0e1116` background, `#c8a254` antique gold border, `#f3efe6` parchment text) with `.fullcrit`, `.fullfail`, and `.importantroll` states; replaced `inset: 0` in `.sheet-rt-banner-label` with explicit `top/right/bottom/left` for Roll20 chat sanitizer compatibility; brightened `.sheet-rt-label` (`#d6cbb8`) and `.sheet-rt-meta` (`#cbd5e1`).

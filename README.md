@@ -16,14 +16,14 @@ A local-first, production-ready **Roll20 Custom Character Sheet** (`dnd55e_sheet
 - **Roll Mode Selector:** `Normal` (`1d20`), `Advantage` (`2d20kh1`), and `Disadvantage` (`2d20kl1`) wired directly into `&{template:dnd55e}`.
 - **Visual `OVR` & `LOCK` Badges:** Distinct pill badges for manual stat overrides (`OVR`) and per-row import protection (`LOCK` via `manual_lock`) so future imports never overwrite your custom edits.
 
-### Roll20 Pro Mod (API) Importer (`ddb_55e_importer.js` `v1.2.3`)
+### Roll20 Pro Mod (API) Importer (`ddb_55e_importer.js` `v1.2.5`)
 - **Handout-Driven Local-First Import:** Paste your D&D Beyond character JSON into a Roll20 Handout (default: `DDB Import`)—no external cloud uploads required.
 - **Command Syntax:**
   - `!ddb-import` — Imports from handout `"DDB Import"` onto the selected token's character.
   - `!ddb-import --char "Character Name" --handout "Handout Name"` — Targets a specific character and/or handout.
 - **HTML Stripping & Validation:** Strips Roll20 rich-text HTML/entities from Handout `gmnotes`/`notes` and validates D&D Beyond JSON (`stats` and `classes` arrays).
 - **Overwrite Confirmation Guard:** If `ddb_last_import` is already present, whispers an interactive `!ddb-confirm <token>` chat button before modifying the character.
-- **Spell Slot & Pact Magic Fallback:** Automatically derives standard single-class/multiclass spell slot maximums and Warlock Pact Magic progression from `cls.definition.spellRules.levelSpellSlots` even when D&D Beyond's top-level `spellSlots` or `pactMagic` tracker reports `"available": 0`.
+- **Spell Slot, Pact Magic & Spell Damage/Healing Extraction:** Automatically derives standard single-class/multiclass spell slot maximums and Warlock Pact Magic progression from `cls.definition.spellRules.levelSpellSlots`, and populates `spell_damage`, `spell_damage_type`, `spell_crit_damage`, character-level cantrip scaling, `+ spellcasting ability` healing bonuses, and `spell_roll_output` from `sp.definition.modifiers`.
 - **Non-Destructive Updates:** Preserves current `hp`, `character_notes`, active Manual Overrides (`*_override`), and any repeating row where `manual_lock == '1'`.
 
 ## Installation in Roll20
