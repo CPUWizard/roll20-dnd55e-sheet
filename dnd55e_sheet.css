@@ -1,15 +1,17 @@
 /*
   File:          dnd55e_sheet.css
-  Version:       v1.2.3
+  Version:       v1.2.4
   Created:       2026-12-08
-  Last Modified: 2026-12-09
+  Last Modified: 2026-12-10
   Description:   Styling for Roll20 D&D 5.5e (2024 Rules) Custom Character Sheet & Roll Template
 
   CHANGELOG:
-  - v1.2.3 (2026-12-09): Styled .sheet-rolltemplate-dnd55e .inlinerollresult badges in the
+  - v1.2.4 (2026-12-10): CSS-only roll template inline roll badge update. Styled
+    .sheet-rolltemplate-dnd55e .inlinerollresult (and .sheet-rolltemplate-darkmode) in the
     Blood Moon & Antique Gold theme (#0e1116 background, #c8a254 gold border, #f3efe6 text)
-    with matching crit (.fullcrit), fumble (.fullfail), and mixed (.importantroll) states to
-    replace Roll20's default yellow inline roll boxes; brightened .sheet-rt-label and .sheet-rt-meta.
+    with crit (.fullcrit), fumble (.fullfail), and mixed (.importantroll) states; replaced
+    inset: 0 in .sheet-rt-banner-label with explicit top/right/bottom/left for Roll20 chat
+    sanitizer compatibility; brightened .sheet-rt-label and .sheet-rt-meta.
   - v1.2.1 (2026-12-09): Contrast & readability audit across Dark (Blood Moon) and Light
     (Parchment) themes. Brightened --text-primary (#f3efe6 / #1f1b18) and --text-muted
     (#d6cbb8 / #4a4035); added global .sheet-wrapper label override to prevent Roll20 default
@@ -1276,7 +1278,10 @@
 
 .sheet-rolltemplate-dnd55e .sheet-rt-banner-label {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: flex;
   align-items: center;
   padding: 0 10px;
@@ -1344,7 +1349,8 @@
   font-size: 13px;
 }
 
-.sheet-rolltemplate-dnd55e .inlinerollresult {
+.sheet-rolltemplate-dnd55e .inlinerollresult,
+.sheet-rolltemplate-dnd55e.sheet-rolltemplate-darkmode .inlinerollresult {
   display: inline-block;
   min-width: 24px;
   text-align: center;
@@ -1356,10 +1362,10 @@
   font-weight: 700;
   font-size: 13px;
   line-height: 1.25;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
 }
 
 .sheet-rolltemplate-dnd55e .inlinerollresult.fullcrit,
+.sheet-rolltemplate-dnd55e.sheet-rolltemplate-darkmode .inlinerollresult.fullcrit,
 .sheet-rolltemplate-dnd55e .sheet-rt-crit .inlinerollresult {
   background-color: #0f291e !important;
   color: #86efac !important;
@@ -1367,13 +1373,15 @@
 }
 
 .sheet-rolltemplate-dnd55e .inlinerollresult.fullfail,
+.sheet-rolltemplate-dnd55e.sheet-rolltemplate-darkmode .inlinerollresult.fullfail,
 .sheet-rolltemplate-dnd55e .sheet-rt-fumble .inlinerollresult {
   background-color: #3b0d12 !important;
   color: #fca5a5 !important;
   border-color: #f87171 !important;
 }
 
-.sheet-rolltemplate-dnd55e .inlinerollresult.importantroll {
+.sheet-rolltemplate-dnd55e .inlinerollresult.importantroll,
+.sheet-rolltemplate-dnd55e.sheet-rolltemplate-darkmode .inlinerollresult.importantroll {
   background-color: #241c10 !important;
   color: #f3d796 !important;
   border-color: #d4af37 !important;

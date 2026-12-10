@@ -4,7 +4,7 @@ A local-first, production-ready **Roll20 Custom Character Sheet** (`dnd55e_sheet
 
 ## Features
 
-### Custom Character Sheet (`v1.2.3`)
+### Custom Character Sheet (`dnd55e_sheet.html` `v1.2.1` / `dnd55e_sheet.css` `v1.2.4`)
 - **Campaign Branding (*Empire of the Moon II: Necromantic Boogaloo*):** Tall `90px × 120px` double-gold portrait crest (`assets/campaign_logo.png`) beside the stacked gold serif campaign title, character identity fields, and global controls, plus a cropped banner in `&{template:dnd55e}` roll cards.
 - **Gothic Blood-Moon & Parchment Themes:** Persistent per-character `theme_mode` (`dark` default / `light`). Dark (Blood Moon) mode features double-line antique gold borders, pure-CSS corner bracket accents, crimson-to-garnet ribbon tabs, and high-contrast warm silver/parchment helper labels; Light mode keeps the dark gothic header fixed while switching body cards to warm parchment (`#faf6ee` / `#efe9dc`) with antique bronze borders (`#9a742c`) and deep crimson accents (`#8b1e24`).
 - **4-Tab Layout:**
