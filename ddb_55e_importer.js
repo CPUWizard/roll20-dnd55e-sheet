@@ -1,12 +1,21 @@
 /*
   File:          ddb_55e_importer.js
-  Version:       v1.2.5
+  Version:       v1.2.6
   Created:       2026-12-08
   Last Modified: 2026-12-10
   Description:   Roll20 Pro Mod (API) Sandbox v1.5+ D&D Beyond Character JSON Importer
                  for the D&D 5.5e (2024 Rules) Custom Character Sheet (dnd55e_sheet.html).
 
   CHANGELOG:
+  - v1.2.6 (2026-12-10): Enforced GM-only authorization (playerIsGM) on both !ddb-import and
+    !ddb-confirm handlers; added escapeHtml() sanitization across all dynamic chat whisper
+    interpolations; refactored runImport() into a transactional two-phase build-and-validate
+    pipeline before clearUnlockedRepeatingRows() mutates the sheet; added raw/URL-decoded JSON
+    fast-path in extractJsonFromText(); added ddb_source_id stamping and locked-row
+    deduplication (by ddb_source_id and normalized name) across all 5 repeating sections;
+    computed passive_perception deterministically from local perception math; verified and
+    hardened D&D Beyond v5 Max HP (baseHitPoints + CON*level + m.value/m.fixedValue bonuses
+    with class-level scoping and overrideHitPoints) and spell slot capacity/expended mapping.
   - v1.2.5 (2026-12-10): Added automatic extraction of spell damage, healing, temporary HP,
     2024 cantrip character-level scaling, primary spellcasting ability bonuses (usePrimaryStat /
     statId), critical dice, and chat roll damage tokens ({{damage}}, {{damage_type}},
@@ -38,7 +47,7 @@
 const DDB55eImporter = (() => {
   "use strict";
 
-  const VERSION = "1.2.5";
+  const VERSION = "1.2.6";
   const DEFAULT_HANDOUT = "DDB Import";
   const CONFIRM_TTL_MS = 10 * 60 * 1000;
 
@@ -163,7 +172,29 @@ const DDB55eImporter = (() => {
     "repeating_inventory"
   ];
 
+  const NAME_FIELD_BY_SECTION = {
+    repeating_attacks: "atk_name",
+    repeating_feats: "feat_name",
+    repeating_traits: "trait_name",
+    repeating_spells: "spell_name",
+    repeating_inventory: "item_name"
+  };
+
   // ==================== UTILITIES ====================
+
+  const escapeHtml = (val) =>
+    String(val === undefined || val === null ? "" : val)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+
+  const normalizeIdentityText = (val) =>
+    String(val === undefined || val === null ? "" : val)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
 
   const ensureState = () => {
     if (!state.DDB55eImporter) {
@@ -236,21 +267,46 @@ const DDB55eImporter = (() => {
     return text.replace(/\r\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   };
 
+  const unwrapParsedDdb = (parsed) =>
+    parsed && parsed.data && typeof parsed.data === "object" ? parsed.data : parsed;
+
+  const sliceOuterJsonObject = (str) => {
+    const firstBrace = str.indexOf("{");
+    const lastBrace = str.lastIndexOf("}");
+    return firstBrace !== -1 && lastBrace > firstBrace
+      ? str.slice(firstBrace, lastBrace + 1)
+      : str;
+  };
+
   const extractJsonFromText = (rawText) => {
-    const cleaned = stripHtml(rawText);
+    if (!rawText || typeof rawText !== "string") return null;
+    const trimmedRaw = rawText.trim();
+    if (!trimmedRaw) return null;
+
+    // 1. Try direct raw JSON first (prevents stripHtml from mangling HTML inside JSON string literals)
+    try {
+      return unwrapParsedDdb(JSON.parse(sliceOuterJsonObject(trimmedRaw)));
+    } catch (e) {
+      // Continue to URL-decoded / Roll20 HTML-stripped extraction
+    }
+
+    // 2. Try percent-decoded JSON (Roll20 sometimes URL-encodes gmnotes)
+    if (/%[0-9A-Fa-f]{2}/.test(trimmedRaw)) {
+      try {
+        const decoded = decodeURIComponent(trimmedRaw);
+        return unwrapParsedDdb(JSON.parse(sliceOuterJsonObject(decoded)));
+      } catch (e) {
+        // Fall through to HTML-stripped extraction
+      }
+    }
+
+    // 3. Unwrap Roll20 CKEditor/Summernote HTML tags & entities around pasted JSON
+    const cleaned = stripHtml(trimmedRaw);
     if (!cleaned) return null;
 
-    // Trim any leading/trailing prose surrounding the outer JSON object
-    const firstBrace = cleaned.indexOf("{");
-    const lastBrace = cleaned.lastIndexOf("}");
-    const candidate =
-      firstBrace !== -1 && lastBrace > firstBrace
-        ? cleaned.slice(firstBrace, lastBrace + 1)
-        : cleaned;
-
+    const candidate = sliceOuterJsonObject(cleaned);
     const parsed = JSON.parse(candidate);
-    const data = parsed && parsed.data && typeof parsed.data === "object" ? parsed.data : parsed;
-    return data;
+    return unwrapParsedDdb(parsed);
   };
 
   const validateDdbJson = (ddb) => {
@@ -306,15 +362,17 @@ const DDB55eImporter = (() => {
     allAttrs.forEach((attr) => {
       const name = attr.get("name");
       byName[name] = attr;
-      const repMatch = name.match(/^(repeating_[a-z]+)_(-[A-Za-z0-9_-]+?)_(.+)$/);
+      const repMatch = name.match(/^(repeating_[a-z]+)_(-[A-Za-z0-9_-]{19}|-[^_]+)_(.+)$/);
       if (repMatch) {
         const [, section, rowId, field] = repMatch;
         if (repeatingRows[section]) {
           if (!repeatingRows[section][rowId]) {
-            repeatingRows[section][rowId] = { locked: false, attrs: [] };
+            repeatingRows[section][rowId] = { locked: false, attrs: [], fields: {} };
           }
+          const curVal = String(attr.get("current") || "");
           repeatingRows[section][rowId].attrs.push(attr);
-          if (field === "manual_lock" && String(attr.get("current")) === "1") {
+          repeatingRows[section][rowId].fields[field] = curVal;
+          if (field === "manual_lock" && curVal === "1") {
             repeatingRows[section][rowId].locked = true;
           }
         }
@@ -360,6 +418,118 @@ const DDB55eImporter = (() => {
       setAttr(charId, attrMap, fullName, fields[fieldName]);
     });
     return rowId;
+  };
+
+  const collectLockedRowRegistry = (repeatingRows) => {
+    const registry = {};
+    MANAGED_REPEATING_SECTIONS.forEach((sec) => {
+      const nameField = NAME_FIELD_BY_SECTION[sec];
+      const entries = [];
+      const rows = (repeatingRows && repeatingRows[sec]) || {};
+      Object.keys(rows).forEach((rowId) => {
+        const row = rows[rowId];
+        if (!row || !row.locked) return;
+        const fields = row.fields || {};
+        const sourceId = String(fields.ddb_source_id || "").trim();
+        const rawName = (nameField && fields[nameField]) || "";
+        const normName = normalizeIdentityText(rawName);
+        const altNormName =
+          sec === "repeating_traits" && /^background\s+/i.test(normName)
+            ? normName.replace(/^background\s+/i, "").trim()
+            : "";
+        entries.push({
+          rowId,
+          sourceId,
+          normName,
+          altNormName,
+          fields,
+          matched: false
+        });
+      });
+      registry[sec] = entries;
+    });
+    return registry;
+  };
+
+  const matchesExistingLockedRow = (lockedRegistry, section, incomingSourceId, incomingName) => {
+    const entries = (lockedRegistry && lockedRegistry[section]) || [];
+    if (entries.length === 0) return false;
+    const src = String(incomingSourceId || "").trim();
+    const normIncoming = normalizeIdentityText(incomingName);
+
+    if (src) {
+      const byId = entries.find((e) => !e.matched && e.sourceId && e.sourceId === src);
+      if (byId) {
+        byId.matched = true;
+        return true;
+      }
+      if (entries.some((e) => e.sourceId && e.sourceId === src)) {
+        return true;
+      }
+    }
+
+    if (normIncoming) {
+      const byName = entries.find(
+        (e) =>
+          !e.matched &&
+          ((e.normName && e.normName === normIncoming) ||
+            (e.altNormName && e.altNormName === normIncoming))
+      );
+      if (byName) {
+        byName.matched = true;
+        return true;
+      }
+    }
+
+    return false;
+  };
+
+  const buildTraitSourceId = (sourceType, entityId, name) => {
+    const normType = normalizeIdentityText(sourceType || "other") || "other";
+    const idStr = entityId !== undefined && entityId !== null && String(entityId).trim() !== "" ? String(entityId).trim() : "";
+    return idStr
+      ? `trait:${normType}:${idStr}`
+      : `trait:${normType}:${normalizeIdentityText(name || "trait") || "trait"}`;
+  };
+
+  const buildFeatSourceId = (feat, def, category) => {
+    const rawId = (def && def.id) || (feat && (feat.id || feat.componentId)) || "";
+    const idStr = String(rawId).trim();
+    return idStr
+      ? `feat:${idStr}`
+      : `feat:${normalizeIdentityText(category || "feat") || "feat"}:${normalizeIdentityText((def && def.name) || "feat") || "feat"}`;
+  };
+
+  const buildInventorySourceId = (item, def) => {
+    if (item && item.id !== undefined && item.id !== null && String(item.id).trim() !== "") {
+      return `inv:${String(item.id).trim()}`;
+    }
+    if (def && def.id !== undefined && def.id !== null && String(def.id).trim() !== "") {
+      return `inv:def:${String(def.id).trim()}`;
+    }
+    const itemType = normalizeIdentityText((def && (def.filterType || def.type)) || "gear") || "gear";
+    const itemName = normalizeIdentityText((def && def.name) || "item") || "item";
+    return `inv:${itemType}:${itemName}`;
+  };
+
+  const buildAttackSourceId = (item, def) => {
+    if (item && item.id !== undefined && item.id !== null && String(item.id).trim() !== "") {
+      return `atk:${String(item.id).trim()}`;
+    }
+    if (def && def.id !== undefined && def.id !== null && String(def.id).trim() !== "") {
+      return `atk:def:${String(def.id).trim()}`;
+    }
+    return `atk:weapon:${normalizeIdentityText((def && def.name) || "weapon") || "weapon"}`;
+  };
+
+  const buildSpellSourceId = (sp, def) => {
+    const rawId = (def && def.id) || (sp && sp.id) || "";
+    const idStr = String(rawId).trim();
+    if (idStr) {
+      return `spell:${idStr}`;
+    }
+    const lvl = Number((def && def.level) || 0);
+    return `spell:${lvl}:${normalizeIdentityText((def && def.name) || "spell") || "spell"}`;
   };
 
   // ==================== D&D BEYOND DATA EXTRACTORS ====================
@@ -598,7 +768,7 @@ const DDB55eImporter = (() => {
       return {
         level: Number(activePact.level || 1),
         total: Number(activePact.available || 0),
-        expended: Number(activePact.used || 0)
+        expended: Math.max(0, Number(activePact.used || 0))
       };
     }
 
@@ -634,39 +804,148 @@ const DDB55eImporter = (() => {
     return {
       level: pactLevel,
       total: pactTotal,
-      expended: Number((matchedPact && matchedPact.used) || 0)
+      expended: Math.max(0, Number((matchedPact && matchedPact.used) || 0))
     };
   };
 
-  // ==================== CORE IMPORT EXECUTION ====================
+  // ==================== TRANSACTIONAL PLAN BUILDER & VALIDATION ====================
 
   const isOverrideActive = (attrMap, name) =>
     Boolean(attrMap[name] && String(attrMap[name].get("current")) === "1");
 
-  const runImport = (charObj, handoutObj, ddb, who) => {
-    const charId = charObj.id;
-    const { byName: attrMap, repeatingRows } = loadCharacterAttrMap(charId);
+  const DICE_OR_MATH_EXPR_RE = /^\d*(?:d\d+)?(?:\s*[+-]\s*\d*(?:d\d+)?)*$/i;
+  const CRIT_DICE_EXPR_RE = /^(?:0|\d*d\d+(?:\s*\+\s*\d*d\d+)*)$/i;
 
-    const lockedCounts = clearUnlockedRepeatingRows(repeatingRows);
+  const isValidDiceOrMathExpr = (expr) => {
+    const trimmed = String(expr || "").trim();
+    if (!trimmed) return false;
+    if (!/\d/.test(trimmed)) return false;
+    return DICE_OR_MATH_EXPR_RE.test(trimmed);
+  };
+
+  const hasBalancedRollSyntax = (rollStr) => {
+    const text = String(rollStr || "");
+    if (/\b(?:NaN|undefined)\b/.test(text)) return false;
+    if (text.includes("[[]]")) return false;
+    const openInline = (text.match(/\[\[/g) || []).length;
+    const closeInline = (text.match(/\]\]/g) || []).length;
+    if (openInline !== closeInline) return false;
+    const openTpl = (text.match(/\{\{/g) || []).length;
+    const closeTpl = (text.match(/\}\}/g) || []).length;
+    if (openTpl !== closeTpl) return false;
+    return true;
+  };
+
+  const validateImportPlan = (plan) => {
+    if (!plan || typeof plan !== "object") {
+      return "Internal error: empty import plan.";
+    }
+
+    const requiredNumericAttrs = [
+      "level",
+      "hp_max",
+      "base_speed",
+      "total_weight",
+      "strength",
+      "dexterity",
+      "constitution",
+      "intelligence",
+      "wisdom",
+      "charisma",
+      "strength_mod",
+      "dexterity_mod",
+      "constitution_mod",
+      "intelligence_mod",
+      "wisdom_mod",
+      "charisma_mod"
+    ];
+
+    for (let i = 0; i < requiredNumericAttrs.length; i++) {
+      const key = requiredNumericAttrs[i];
+      const val = Number(plan.proposedAttrs[key]);
+      if (!Number.isFinite(val)) {
+        return `Validation failed: computed attribute "${key}" is not a finite number.`;
+      }
+    }
+
+    const attrKeys = Object.keys(plan.proposedAttrs);
+    for (let i = 0; i < attrKeys.length; i++) {
+      const k = attrKeys[i];
+      const v = plan.proposedAttrs[k];
+      if (typeof v === "number" && !Number.isFinite(v)) {
+        return `Validation failed: computed attribute "${k}" evaluated to NaN/Infinity.`;
+      }
+    }
+
+    const attacks = plan.proposedRepeating.repeating_attacks || [];
+    for (let i = 0; i < attacks.length; i++) {
+      const row = attacks[i];
+      const label = row.atk_name || `Attack #${i + 1}`;
+      if (!Number.isFinite(Number(row.atk_tohit))) {
+        return `Validation failed on attack "${label}": invalid to-hit bonus.`;
+      }
+      if (!isValidDiceOrMathExpr(row.atk_dmg_formula)) {
+        return `Validation failed on attack "${label}": invalid damage formula "${row.atk_dmg_formula}".`;
+      }
+      if (!CRIT_DICE_EXPR_RE.test(String(row.atk_crit_dmg || "").trim())) {
+        return `Validation failed on attack "${label}": invalid critical damage dice "${row.atk_crit_dmg}".`;
+      }
+      if (!hasBalancedRollSyntax(row.atk_roll_output)) {
+        return `Validation failed on attack "${label}": malformed roll template output.`;
+      }
+    }
+
+    const spells = plan.proposedRepeating.repeating_spells || [];
+    for (let i = 0; i < spells.length; i++) {
+      const row = spells[i];
+      const label = row.spell_name || `Spell #${i + 1}`;
+      if (row.spell_damage && !isValidDiceOrMathExpr(row.spell_damage)) {
+        return `Validation failed on spell "${label}": invalid spell damage/healing formula "${row.spell_damage}".`;
+      }
+      if (row.spell_crit_damage && !CRIT_DICE_EXPR_RE.test(String(row.spell_crit_damage).trim())) {
+        return `Validation failed on spell "${label}": invalid critical damage dice "${row.spell_crit_damage}".`;
+      }
+      if (!hasBalancedRollSyntax(row.spell_roll_output)) {
+        return `Validation failed on spell "${label}": malformed roll template output.`;
+      }
+    }
+
+    return null;
+  };
+
+  const buildImportPlan = (handoutObj, ddb, attrMap, repeatingRows) => {
+    const proposedAttrs = {};
+    const proposedRepeating = {
+      repeating_attacks: [],
+      repeating_feats: [],
+      repeating_traits: [],
+      repeating_spells: [],
+      repeating_inventory: []
+    };
+
+    const lockedRegistry = collectLockedRowRegistry(repeatingRows);
+    let skippedLockedDuplicates = 0;
+
     const allMods = collectAllModifiers(ddb);
     const { scores, mods } = computeAbilityScores(ddb, allMods);
 
     // Flags / Overrides
-    const pbOverride = attrMap.pb_override && String(attrMap.pb_override.get("current")) === "1";
-    const acOverride = attrMap.ac_override && String(attrMap.ac_override.get("current")) === "1";
-    const initOverride = attrMap.init_override && String(attrMap.init_override.get("current")) === "1";
-    const skillsOverride = attrMap.skills_override && String(attrMap.skills_override.get("current")) === "1";
-    const spellDcOverride = attrMap.spell_dc_override && String(attrMap.spell_dc_override.get("current")) === "1";
-    const spellAtkOverride = attrMap.spell_atk_override && String(attrMap.spell_atk_override.get("current")) === "1";
+    const pbOverride = isOverrideActive(attrMap, "pb_override");
+    const acOverride = isOverrideActive(attrMap, "ac_override");
+    const initOverride = isOverrideActive(attrMap, "init_override");
+    const speedOverride = isOverrideActive(attrMap, "speed_override");
+    const skillsOverride = isOverrideActive(attrMap, "skills_override");
+    const spellDcOverride = isOverrideActive(attrMap, "spell_dc_override");
+    const spellAtkOverride = isOverrideActive(attrMap, "spell_atk_override");
 
-    // Level, Classes & Hit Dice
+    // Level, Classes, Hit Dice & Class Feature Level Map
     let totalLevel = 0;
     const classLabels = [];
     const subclasses = [];
     const hitDiceParts = [];
     let primarySpellAbilityId = null;
-
     const classSpellAbilityById = {};
+    const classLevelByFeatureId = {};
 
     ddb.classes.forEach((cls) => {
       const lvl = Number(cls.level || 1);
@@ -678,6 +957,19 @@ const DDB55eImporter = (() => {
       }
       if (cls.definition && cls.definition.hitDice) {
         hitDiceParts.push(`${lvl}d${cls.definition.hitDice}`);
+      }
+      if (cls.definition && cls.definition.id) {
+        classLevelByFeatureId[cls.definition.id] = lvl;
+      }
+      if (cls.subclassDefinition && cls.subclassDefinition.id) {
+        classLevelByFeatureId[cls.subclassDefinition.id] = lvl;
+      }
+      if (Array.isArray(cls.classFeatures)) {
+        cls.classFeatures.forEach((cf) => {
+          if (cf && cf.definition && cf.definition.id) {
+            classLevelByFeatureId[cf.definition.id] = lvl;
+          }
+        });
       }
       const clsSpellAbId =
         (cls.definition && cls.definition.spellCastingAbilityId) ||
@@ -696,28 +988,28 @@ const DDB55eImporter = (() => {
     const pb = pbOverride && attrMap.pb ? parseInt(attrMap.pb.get("current"), 10) || computedPb : computedPb;
 
     // Basic Identity
-    if (ddb.name) {
-      charObj.set("name", ddb.name);
-      setAttr(charId, attrMap, "character_name", ddb.name);
+    const characterName = ddb.name ? String(ddb.name) : null;
+    if (characterName) {
+      proposedAttrs.character_name = characterName;
     }
-    setAttr(charId, attrMap, "level", totalLevel);
-    setAttr(charId, attrMap, "xp", ddb.currentXp || 0);
-    setAttr(charId, attrMap, "class_display", classLabels.join(" / "));
-    setAttr(charId, attrMap, "subclass", subclasses.join(" / "));
-    if (!pbOverride) setAttr(charId, attrMap, "pb", pb);
+    proposedAttrs.level = totalLevel;
+    proposedAttrs.xp = Number(ddb.currentXp || 0);
+    proposedAttrs.class_display = classLabels.join(" / ");
+    proposedAttrs.subclass = subclasses.join(" / ");
+    if (!pbOverride) proposedAttrs.pb = pb;
 
     const speciesName =
       (ddb.race && (ddb.race.fullName || ddb.race.baseName || ddb.race.baseRaceName)) || "";
-    setAttr(charId, attrMap, "species", speciesName);
+    proposedAttrs.species = speciesName;
 
     const bgDef = ddb.background && (ddb.background.definition || ddb.background.customBackground);
     const bgName = (bgDef && bgDef.name) || "";
-    setAttr(charId, attrMap, "background", bgName);
+    proposedAttrs.background = bgName;
 
     // Abilities
     Object.keys(scores).forEach((ab) => {
-      setAttr(charId, attrMap, ab, scores[ab]);
-      setAttr(charId, attrMap, `${ab}_mod`, mods[ab]);
+      proposedAttrs[ab] = scores[ab];
+      proposedAttrs[`${ab}_mod`] = mods[ab];
     });
 
     // Saving Throws
@@ -725,12 +1017,12 @@ const DDB55eImporter = (() => {
       const isProf = allMods.some(
         (m) => m.type === "proficiency" && m.subType === `${ab}-saving-throws`
       );
-      setAttr(charId, attrMap, `${ab}_save_prof`, isProf ? "1" : "0");
+      proposedAttrs[`${ab}_save_prof`] = isProf ? "1" : "0";
       const misc = attrMap[`${ab}_save_misc`] ? parseInt(attrMap[`${ab}_save_misc`].get("current"), 10) || 0 : 0;
-      setAttr(charId, attrMap, `${ab}_save`, mods[ab] + (isProf ? pb : 0) + misc);
+      proposedAttrs[`${ab}_save`] = mods[ab] + (isProf ? pb : 0) + misc;
     });
 
-    // Skills & Passive Perception
+    // Skills & Deterministic Passive Perception
     const skillProfs = {};
     Object.keys(SKILL_MAP).forEach((s) => (skillProfs[s] = 0));
 
@@ -744,59 +1036,76 @@ const DDB55eImporter = (() => {
       }
     });
 
+    let perceptionValue = attrMap.perception ? parseInt(attrMap.perception.get("current"), 10) || 0 : mods.wisdom;
     Object.keys(SKILL_MAP).forEach((skill) => {
-      setAttr(charId, attrMap, `${skill}_prof`, String(skillProfs[skill]));
+      proposedAttrs[`${skill}_prof`] = String(skillProfs[skill]);
       if (!skillsOverride) {
         const ab = SKILL_MAP[skill];
         const misc = attrMap[`${skill}_misc`] ? parseInt(attrMap[`${skill}_misc`].get("current"), 10) || 0 : 0;
-        setAttr(charId, attrMap, skill, mods[ab] + skillProfs[skill] * pb + misc);
+        const computedSkill = mods[ab] + skillProfs[skill] * pb + misc;
+        proposedAttrs[skill] = computedSkill;
+        if (skill === "perception") {
+          perceptionValue = computedSkill;
+        }
       }
     });
 
     if (!skillsOverride) {
-      const percVal = attrMap.perception ? parseInt(attrMap.perception.get("current"), 10) || 0 : 0;
       const ppMisc = attrMap.passive_perception_misc ? parseInt(attrMap.passive_perception_misc.get("current"), 10) || 0 : 0;
-      setAttr(charId, attrMap, "passive_perception", 10 + percVal + ppMisc);
+      proposedAttrs.passive_perception = 10 + perceptionValue + ppMisc;
     }
 
-    // Hit Points (ALWAYS preserve existing `hp` attribute!)
+    // Hit Points (verified: ddb.baseHitPoints excludes CON*level; ALWAYS preserve existing `hp`)
     let hpMax = Number(ddb.baseHitPoints || 0) + Number(ddb.bonusHitPoints || 0) + mods.constitution * totalLevel;
+    const classModSet = new Set(
+      ddb.modifiers && Array.isArray(ddb.modifiers.class) ? ddb.modifiers.class : []
+    );
     allMods.forEach((m) => {
-      if (m.type === "bonus" && m.subType === "hit-points-per-level" && typeof m.value === "number") {
-        hpMax += m.value * totalLevel;
-      } else if (m.type === "bonus" && m.subType === "hit-points" && typeof m.value === "number") {
-        hpMax += m.value;
+      if (m.type !== "bonus") return;
+      const modVal =
+        typeof m.value === "number" ? m.value : (typeof m.fixedValue === "number" ? m.fixedValue : null);
+      if (modVal === null) return;
+
+      if (m.subType === "hit-points-per-level") {
+        const scopedLevel =
+          classModSet.has(m) && m.componentId && classLevelByFeatureId[m.componentId]
+            ? classLevelByFeatureId[m.componentId]
+            : totalLevel;
+        hpMax += modVal * scopedLevel;
+      } else if (m.subType === "hit-points") {
+        hpMax += modVal;
       }
     });
-    if (ddb.overrideHitPoints !== null && ddb.overrideHitPoints !== undefined) {
+    if (ddb.overrideHitPoints !== null && ddb.overrideHitPoints !== undefined && Number(ddb.overrideHitPoints) > 0) {
       hpMax = Number(ddb.overrideHitPoints);
     }
     hpMax = Math.max(1, hpMax);
-    setAttr(charId, attrMap, "hp_max", hpMax);
+    proposedAttrs.hp_max = hpMax;
 
-    // Only initialize `hp` if the attribute does not exist yet on a brand-new sheet
     if (!attrMap.hp) {
-      setAttr(charId, attrMap, "hp", hpMax);
+      proposedAttrs.hp = hpMax;
     }
-    setAttr(charId, attrMap, "hp_temp", ddb.temporaryHitPoints || 0);
+    proposedAttrs.hp_temp = Number(ddb.temporaryHitPoints || 0);
     const hdStr = hitDiceParts.join(" + ");
-    setAttr(charId, attrMap, "hit_dice_max", hdStr);
+    proposedAttrs.hit_dice_max = hdStr;
     if (!attrMap.hit_dice || !attrMap.hit_dice.get("current")) {
-      setAttr(charId, attrMap, "hit_dice", hdStr);
+      proposedAttrs.hit_dice = hdStr;
     }
 
     // Speed & Senses
     let walkSpeed =
       (ddb.race && ddb.race.weightSpeeds && ddb.race.weightSpeeds.normal && ddb.race.weightSpeeds.normal.walk) || 30;
     allMods.forEach((m) => {
-      if (m.type === "bonus" && m.subType === "speed" && typeof m.value === "number") {
-        walkSpeed += m.value;
+      if (m.type === "bonus" && m.subType === "speed") {
+        const spdBonus =
+          typeof m.value === "number" ? m.value : (typeof m.fixedValue === "number" ? m.fixedValue : null);
+        if (spdBonus !== null) walkSpeed += spdBonus;
       }
     });
-    setAttr(charId, attrMap, "base_speed", walkSpeed);
+    proposedAttrs.base_speed = walkSpeed;
     const exLevel = attrMap.exhaustion ? parseInt(attrMap.exhaustion.get("current"), 10) || 0 : 0;
-    if (!isOverrideActive(attrMap, "speed_override")) {
-      setAttr(charId, attrMap, "speed", Math.max(0, walkSpeed - 5 * exLevel));
+    if (!speedOverride) {
+      proposedAttrs.speed = Math.max(0, walkSpeed - 5 * exLevel);
     }
 
     const sensesList = [];
@@ -805,7 +1114,7 @@ const DDB55eImporter = (() => {
         sensesList.push(m.value ? `${m.friendlySubtypeName} ${m.value} ft.` : m.friendlySubtypeName);
       }
     });
-    setAttr(charId, attrMap, "senses", sensesList.join(", "));
+    proposedAttrs.senses = sensesList.join(", ");
 
     // Armor Class (from equipped armor/shield + allMods bonuses, respecting ac_override)
     const inv = Array.isArray(ddb.inventory) ? ddb.inventory : [];
@@ -821,7 +1130,6 @@ const DDB55eImporter = (() => {
       if (def.filterType === "Armor") {
         const armorClass = Number(def.armorClass || 0);
         if (def.armorTypeId === 4) {
-          // Shield
           shieldBonus += armorClass;
         } else if (armorClass > 0) {
           wearingArmor = true;
@@ -841,11 +1149,15 @@ const DDB55eImporter = (() => {
     });
 
     allMods.forEach((m) => {
-      if (m.type === "bonus" && typeof m.value === "number") {
-        if (m.subType === "armor-class") {
-          acMiscBonus += m.value;
-        } else if (m.subType === "armored-armor-class" && wearingArmor) {
-          acMiscBonus += m.value;
+      if (m.type === "bonus") {
+        const acVal =
+          typeof m.value === "number" ? m.value : (typeof m.fixedValue === "number" ? m.fixedValue : null);
+        if (acVal !== null) {
+          if (m.subType === "armor-class") {
+            acMiscBonus += acVal;
+          } else if (m.subType === "armored-armor-class" && wearingArmor) {
+            acMiscBonus += acVal;
+          }
         }
       }
     });
@@ -854,20 +1166,21 @@ const DDB55eImporter = (() => {
       let dexContrib = mods.dexterity;
       if (acDexCap === "max2") dexContrib = Math.min(2, mods.dexterity);
       else if (acDexCap === "none") dexContrib = 0;
-      setAttr(charId, attrMap, "ac_base", armorBase);
-      setAttr(charId, attrMap, "ac_dex_cap", acDexCap);
-      setAttr(charId, attrMap, "ac_shield", shieldBonus);
-      setAttr(charId, attrMap, "ac_misc", acMiscBonus);
-      setAttr(charId, attrMap, "ac", armorBase + dexContrib + shieldBonus + acMiscBonus);
+      proposedAttrs.ac_base = armorBase;
+      proposedAttrs.ac_dex_cap = acDexCap;
+      proposedAttrs.ac_shield = shieldBonus;
+      proposedAttrs.ac_misc = acMiscBonus;
+      proposedAttrs.ac = armorBase + dexContrib + shieldBonus + acMiscBonus;
     }
 
     // Initiative (detect 2024 Alert feat adding PB, respecting init_override)
-    const hasAlert = Array.isArray(ddb.feats) &&
+    const hasAlert =
+      Array.isArray(ddb.feats) &&
       ddb.feats.some((f) => String((f.definition && f.definition.name) || "").toLowerCase() === "alert");
     if (!initOverride) {
       const initMisc = attrMap.initiative_misc ? parseInt(attrMap.initiative_misc.get("current"), 10) || 0 : 0;
-      setAttr(charId, attrMap, "initiative_pb_prof", hasAlert ? "1" : "0");
-      setAttr(charId, attrMap, "initiative", mods.dexterity + (hasAlert ? pb : 0) + initMisc);
+      proposedAttrs.initiative_pb_prof = hasAlert ? "1" : "0";
+      proposedAttrs.initiative = mods.dexterity + (hasAlert ? pb : 0) + initMisc;
     }
 
     // Proficiencies & Languages summary
@@ -891,25 +1204,29 @@ const DDB55eImporter = (() => {
     if (weaponProfs.length) profTextParts.push(`Weapons: ${[...new Set(weaponProfs)].join(", ")}`);
     if (toolProfs.length) profTextParts.push(`Tools: ${[...new Set(toolProfs)].join(", ")}`);
     if (languages.length) profTextParts.push(`Languages: ${[...new Set(languages)].join(", ")}`);
-    setAttr(charId, attrMap, "proficiencies_notes", profTextParts.join("\n"));
+    proposedAttrs.proficiencies_notes = profTextParts.join("\n");
 
     // ==================== REPEATING TRAITS (SPECIES, BACKGROUND, CLASS) ====================
-    let traitsAdded = 0;
 
     // 2024 Species Traits
-    const racialTraits = (ddb.race && Array.isArray(ddb.race.racialTraits)) ? ddb.race.racialTraits : [];
+    const racialTraits = ddb.race && Array.isArray(ddb.race.racialTraits) ? ddb.race.racialTraits : [];
     racialTraits.forEach((rt) => {
       const def = rt && rt.definition;
       if (!def || def.hideInSheet) return;
-      const desc = stripHtml(def.description || def.snippet || "");
-      addRepeatingRow(charId, attrMap, "repeating_traits", {
-        trait_name: def.name || "Species Trait",
+      const traitName = def.name || "Species Trait";
+      const sourceId = buildTraitSourceId("species", def.id || rt.id, traitName);
+      if (matchesExistingLockedRow(lockedRegistry, "repeating_traits", sourceId, traitName)) {
+        skippedLockedDuplicates++;
+        return;
+      }
+      proposedRepeating.repeating_traits.push({
+        ddb_source_id: sourceId,
+        trait_name: traitName,
         trait_source: "Species",
-        trait_description: desc,
+        trait_description: stripHtml(def.description || def.snippet || ""),
         show_desc: "0",
         manual_lock: "0"
       });
-      traitsAdded++;
     });
 
     // 2024 Background Narrative
@@ -920,14 +1237,20 @@ const DDB55eImporter = (() => {
         bgPieces.push(`${bgDef.featureName}: ${stripHtml(bgDef.featureDescription || "")}`);
       }
       if (bgPieces.length > 0 || bgName) {
-        addRepeatingRow(charId, attrMap, "repeating_traits", {
-          trait_name: bgName ? `Background: ${bgName}` : "Background Feature",
-          trait_source: "Background",
-          trait_description: bgPieces.join("\n\n"),
-          show_desc: "0",
-          manual_lock: "0"
-        });
-        traitsAdded++;
+        const bgTraitName = bgName ? `Background: ${bgName}` : "Background Feature";
+        const bgSourceId = buildTraitSourceId("background", bgDef.id, bgTraitName);
+        if (matchesExistingLockedRow(lockedRegistry, "repeating_traits", bgSourceId, bgTraitName)) {
+          skippedLockedDuplicates++;
+        } else {
+          proposedRepeating.repeating_traits.push({
+            ddb_source_id: bgSourceId,
+            trait_name: bgTraitName,
+            trait_source: "Background",
+            trait_description: bgPieces.join("\n\n"),
+            show_desc: "0",
+            manual_lock: "0"
+          });
+        }
       }
     }
 
@@ -939,66 +1262,96 @@ const DDB55eImporter = (() => {
         const def = cf && cf.definition;
         if (!def || def.hideInSheet || (def.requiredLevel && def.requiredLevel > clsLvl)) return;
         const isSub = Boolean(cls.subclassDefinition && def.classId === cls.subclassDefinition.id);
-        addRepeatingRow(charId, attrMap, "repeating_traits", {
-          trait_name: def.name || "Class Feature",
-          trait_source: isSub ? "Subclass" : "Class",
+        const traitSource = isSub ? "Subclass" : "Class";
+        const traitName = def.name || "Class Feature";
+        const sourceId = buildTraitSourceId(traitSource, def.id || cf.id, traitName);
+        if (matchesExistingLockedRow(lockedRegistry, "repeating_traits", sourceId, traitName)) {
+          skippedLockedDuplicates++;
+          return;
+        }
+        proposedRepeating.repeating_traits.push({
+          ddb_source_id: sourceId,
+          trait_name: traitName,
+          trait_source: traitSource,
           trait_description: stripHtml(def.description || def.snippet || ""),
           show_desc: "0",
           manual_lock: "0"
         });
-        traitsAdded++;
       });
     });
 
     // ==================== REPEATING FEATS (2024 CATEGORIES) ====================
-    let featsAdded = 0;
     const featsArr = Array.isArray(ddb.feats) ? ddb.feats : [];
     featsArr.forEach((feat) => {
       const def = feat && feat.definition;
       if (!def) return;
-      addRepeatingRow(charId, attrMap, "repeating_feats", {
-        feat_name: def.name || "Feat",
-        feat_category: classifyFeatCategory(feat),
+      const featName = def.name || "Feat";
+      const featCategory = classifyFeatCategory(feat);
+      const sourceId = buildFeatSourceId(feat, def, featCategory);
+      if (matchesExistingLockedRow(lockedRegistry, "repeating_feats", sourceId, featName)) {
+        skippedLockedDuplicates++;
+        return;
+      }
+      proposedRepeating.repeating_feats.push({
+        ddb_source_id: sourceId,
+        feat_name: featName,
+        feat_category: featCategory,
         feat_source: "D&D Beyond",
         feat_description: stripHtml(def.description || def.snippet || ""),
         show_desc: "0",
         manual_lock: "0"
       });
-      featsAdded++;
     });
 
     // ==================== INVENTORY, CURRENCY & EQUIPPED WEAPONS ====================
-    let itemsAdded = 0;
-    let attacksAdded = 0;
     let totalWeight = 0;
+    (lockedRegistry.repeating_inventory || []).forEach((lockedInv) => {
+      const lQty = Math.max(0, parseFloat(lockedInv.fields.item_qty));
+      const lWt = Math.max(0, parseFloat(lockedInv.fields.item_weight));
+      totalWeight += (Number.isNaN(lQty) ? 1 : lQty) * (Number.isNaN(lWt) ? 0 : lWt);
+    });
+
     const masteryContext = detectWeaponMasteriesFromCharacter(ddb, allMods);
 
     inv.forEach((item) => {
       if (!item || !item.definition) return;
       const def = item.definition;
+      const itemName = def.name || "Item";
       const qty = Number(item.quantity || 1);
       const bundleSize = Math.max(1, Number(def.bundleSize || 1));
       const wt = Number(def.weight || 0);
       const unitWt = bundleSize > 1 ? Math.round((wt / bundleSize) * 1000) / 1000 : wt;
-      totalWeight += qty * unitWt;
 
-      addRepeatingRow(charId, attrMap, "repeating_inventory", {
-        item_name: def.name || "Item",
-        item_qty: qty,
-        item_weight: unitWt,
-        item_equipped: item.equipped ? "1" : "0",
-        item_attuned: item.isAttuned ? "1" : "0",
-        item_type: def.filterType || def.type || "Gear",
-        item_description: stripHtml(def.description || def.snippet || ""),
-        manual_lock: "0"
-      });
-      itemsAdded++;
+      const invSourceId = buildInventorySourceId(item, def);
+      if (matchesExistingLockedRow(lockedRegistry, "repeating_inventory", invSourceId, itemName)) {
+        skippedLockedDuplicates++;
+      } else {
+        totalWeight += qty * unitWt;
+        proposedRepeating.repeating_inventory.push({
+          ddb_source_id: invSourceId,
+          item_name: itemName,
+          item_qty: qty,
+          item_weight: unitWt,
+          item_equipped: item.equipped ? "1" : "0",
+          item_attuned: item.isAttuned ? "1" : "0",
+          item_type: def.filterType || def.type || "Gear",
+          item_description: stripHtml(def.description || def.snippet || ""),
+          manual_lock: "0"
+        });
+      }
 
       // Map Equipped Weapons to repeating_attacks with 2024 Weapon Mastery
       if (item.equipped && def.filterType === "Weapon") {
+        const atkName = def.name || "Weapon";
+        const atkSourceId = buildAttackSourceId(item, def);
+        if (matchesExistingLockedRow(lockedRegistry, "repeating_attacks", atkSourceId, atkName)) {
+          skippedLockedDuplicates++;
+          return;
+        }
+
         const props = Array.isArray(def.properties) ? def.properties.map((p) => p.name) : [];
-        const isFinesse = props.some((p) => p.toLowerCase() === "finesse");
-        const isRanged = def.attackType === 2 || props.some((p) => p.toLowerCase() === "ammunition");
+        const isFinesse = props.some((p) => String(p || "").toLowerCase() === "finesse");
+        const isRanged = def.attackType === 2 || props.some((p) => String(p || "").toLowerCase() === "ammunition");
 
         const atkAbility = isFinesse ? "finesse" : isRanged ? "dexterity" : "strength";
         const abMod =
@@ -1016,7 +1369,8 @@ const DDB55eImporter = (() => {
         }
 
         const toHit = abMod + pb + magicBonus;
-        const baseDice = (def.damage && def.damage.diceString) || "1d6";
+        const rawBaseDice = String((def.damage && def.damage.diceString) || "1d6").trim();
+        const baseDice = isValidDiceOrMathExpr(rawBaseDice) ? rawBaseDice : "1d6";
         const dmgModTotal = abMod + magicBonus;
         const dmgFormula =
           dmgModTotal > 0
@@ -1040,8 +1394,9 @@ const DDB55eImporter = (() => {
           rollOutput += " {{mastery=@{atk_mastery}}} {{mastery_desc=@{atk_mastery_text}}}";
         }
 
-        addRepeatingRow(charId, attrMap, "repeating_attacks", {
-          atk_name: def.name || "Weapon",
+        proposedRepeating.repeating_attacks.push({
+          ddb_source_id: atkSourceId,
+          atk_name: atkName,
           atk_ability: atkAbility,
           atk_proficient: "1",
           atk_bonus: magicBonus,
@@ -1061,32 +1416,33 @@ const DDB55eImporter = (() => {
           atk_roll_output: rollOutput,
           manual_lock: "0"
         });
-        attacksAdded++;
       }
     });
 
-    setAttr(charId, attrMap, "total_weight", Math.round(totalWeight * 100) / 100);
+    proposedAttrs.total_weight = Math.round(totalWeight * 100) / 100;
 
     // Currency
     const currencies = ddb.currencies || {};
     ["cp", "sp", "ep", "gp", "pp"].forEach((coin) => {
-      setAttr(charId, attrMap, coin, Number(currencies[coin] || 0));
+      proposedAttrs[coin] = Number(currencies[coin] || 0);
     });
 
     // ==================== SPELLCASTING & SPELLS ====================
     const spellAbName = primarySpellAbilityId && STAT_MAP[primarySpellAbilityId] ? STAT_MAP[primarySpellAbilityId] : "none";
-    setAttr(charId, attrMap, "spellcasting_ability", spellAbName);
+    proposedAttrs.spellcasting_ability = spellAbName;
     const spellMod = spellAbName !== "none" ? mods[spellAbName] : 0;
 
     if (!spellDcOverride) {
       const dcMisc = attrMap.spell_dc_misc ? parseInt(attrMap.spell_dc_misc.get("current"), 10) || 0 : 0;
-      setAttr(charId, attrMap, "spell_save_dc", 8 + pb + spellMod + dcMisc);
+      proposedAttrs.spell_save_dc = 8 + pb + spellMod + dcMisc;
     }
     if (!spellAtkOverride) {
       const atkMisc = attrMap.spell_atk_misc ? parseInt(attrMap.spell_atk_misc.get("current"), 10) || 0 : 0;
-      setAttr(charId, attrMap, "spell_attack_bonus", pb + spellMod + atkMisc);
+      proposedAttrs.spell_attack_bonus = pb + spellMod + atkMisc;
     }
 
+    // Verified DDB v5 spellSlots: slot.available is max capacity override when > 0 (0 = use class progression);
+    // slot.used is expended slot count.
     const computedSlots = computeStandardSpellSlots(ddb.classes);
     const spellSlotMap = {};
     if (Array.isArray(ddb.spellSlots)) {
@@ -1098,16 +1454,18 @@ const DDB55eImporter = (() => {
     }
     for (let lvl = 1; lvl <= 9; lvl++) {
       const slot = spellSlotMap[lvl];
-      const totalSlots = Math.max(Number((slot && slot.available) || 0), Number(computedSlots[lvl - 1] || 0));
-      setAttr(charId, attrMap, `spell_slots_l${lvl}_total`, totalSlots);
-      setAttr(charId, attrMap, `spell_slots_l${lvl}_expended`, Number((slot && slot.used) || 0));
+      const explicitMax = Number((slot && slot.available) || 0);
+      const totalSlots = explicitMax > 0 ? explicitMax : Number(computedSlots[lvl - 1] || 0);
+      const expendedSlots = Math.max(0, Number((slot && slot.used) || 0));
+      proposedAttrs[`spell_slots_l${lvl}_total`] = totalSlots;
+      proposedAttrs[`spell_slots_l${lvl}_expended`] = expendedSlots;
     }
 
     const pactSlots = computePactMagicSlots(ddb);
     if (pactSlots) {
-      setAttr(charId, attrMap, "pact_slot_level", pactSlots.level);
-      setAttr(charId, attrMap, "pact_slots_total", pactSlots.total);
-      setAttr(charId, attrMap, "pact_slots_expended", pactSlots.expended);
+      proposedAttrs.pact_slot_level = pactSlots.level;
+      proposedAttrs.pact_slots_total = pactSlots.total;
+      proposedAttrs.pact_slots_expended = pactSlots.expended;
     }
 
     const formatModifierDie = (m) => {
@@ -1146,18 +1504,18 @@ const DDB55eImporter = (() => {
 
       const primaryMod = damageMods[0] || healMods[0] || null;
       if (!primaryMod) {
-        if (typeof def.healing === "string" && def.healing.trim()) {
+        if (typeof def.healing === "string" && isValidDiceOrMathExpr(def.healing.trim())) {
           return { damageFormula: def.healing.trim(), damageType: "Healing" };
         }
         if (Array.isArray(def.healingDice) && def.healingDice.length > 0) {
           const hd = def.healingDice[0];
           const hdStr = typeof hd === "string" ? hd.trim() : (hd && hd.diceString ? String(hd.diceString).trim() : "");
-          if (hdStr) return { damageFormula: hdStr, damageType: "Healing" };
+          if (hdStr && isValidDiceOrMathExpr(hdStr)) return { damageFormula: hdStr, damageType: "Healing" };
         }
         if (Array.isArray(def.tempHpDice) && def.tempHpDice.length > 0) {
           const td = def.tempHpDice[0];
           const tdStr = typeof td === "string" ? td.trim() : (td && td.diceString ? String(td.diceString).trim() : "");
-          if (tdStr) return { damageFormula: tdStr, damageType: "Temp HP" };
+          if (tdStr && isValidDiceOrMathExpr(tdStr)) return { damageFormula: tdStr, damageType: "Temp HP" };
         }
         return { damageFormula: "", damageType: "" };
       }
@@ -1265,15 +1623,21 @@ const DDB55eImporter = (() => {
       });
     }
 
-    let spellsAdded = 0;
     const seenSpells = new Set();
     rawSpells.forEach((entry) => {
       const sp = entry.sp;
       const def = sp && sp.definition;
       if (!def || !def.name) return;
-      const dedupeKey = `${def.name.toLowerCase()}|${def.level || 0}`;
-      if (seenSpells.has(dedupeKey)) return;
+      const spellSourceId = buildSpellSourceId(sp, def);
+      const dedupeKey = `${spellSourceId}|${def.name.toLowerCase()}|${def.level || 0}`;
+      if (seenSpells.has(dedupeKey) || seenSpells.has(`${def.name.toLowerCase()}|${def.level || 0}`)) return;
       seenSpells.add(dedupeKey);
+      seenSpells.add(`${def.name.toLowerCase()}|${def.level || 0}`);
+
+      if (matchesExistingLockedRow(lockedRegistry, "repeating_spells", spellSourceId, def.name)) {
+        skippedLockedDuplicates++;
+        return;
+      }
 
       const comps = [];
       if (Array.isArray(def.components)) {
@@ -1326,12 +1690,14 @@ const DDB55eImporter = (() => {
         }
       }
 
-      addRepeatingRow(charId, attrMap, "repeating_spells", {
+      proposedRepeating.repeating_spells.push({
+        ddb_source_id: spellSourceId,
         spell_name: def.name,
         spell_level: String(def.level || 0),
         spell_school: def.school || "",
         spell_prepared: sp.prepared || sp.alwaysPrepared ? "1" : "0",
-        spell_casting_time: (def.activation && def.activation.activationTime) ? `${def.activation.activationTime} Action` : "1 Action",
+        spell_casting_time:
+          def.activation && def.activation.activationTime ? `${def.activation.activationTime} Action` : "1 Action",
         spell_range: rangeText,
         spell_components: comps.join(", "),
         spell_duration: durationText,
@@ -1347,22 +1713,83 @@ const DDB55eImporter = (() => {
         show_desc: "0",
         manual_lock: "0"
       });
-      spellsAdded++;
     });
 
     // Import Metadata
     const nowIso = new Date().toISOString();
-    setAttr(charId, attrMap, "ddb_last_import", nowIso);
-    setAttr(charId, attrMap, "ddb_character_id", ddb.id || "");
-    setAttr(charId, attrMap, "ddb_import_source", handoutObj.get("name"));
+    proposedAttrs.ddb_last_import = nowIso;
+    proposedAttrs.ddb_character_id = ddb.id || "";
+    proposedAttrs.ddb_import_source = handoutObj.get("name");
 
+    return {
+      characterName,
+      proposedAttrs,
+      proposedRepeating,
+      nowIso,
+      skippedLockedDuplicates
+    };
+  };
+
+  // ==================== CORE IMPORT EXECUTION ====================
+
+  const runImport = (charObj, handoutObj, ddb, who) => {
+    const charId = charObj.id;
+    const { byName: attrMap, repeatingRows } = loadCharacterAttrMap(charId);
+
+    // Phase 1: Build and validate full import plan in memory before mutating the character sheet
+    let plan;
+    try {
+      plan = buildImportPlan(handoutObj, ddb, attrMap, repeatingRows);
+    } catch (err) {
+      whisper(
+        who,
+        `Import aborted before modifying <b>${escapeHtml(charObj.get("name"))}</b>: <code>${escapeHtml(err && err.message ? err.message : String(err))}</code>`
+      );
+      return;
+    }
+
+    const planValidationError = validateImportPlan(plan);
+    if (planValidationError) {
+      whisper(
+        who,
+        `Import aborted before modifying <b>${escapeHtml(charObj.get("name"))}</b>: <code>${escapeHtml(planValidationError)}</code>`
+      );
+      return;
+    }
+
+    // Phase 2: Commit validated changes atomically
+    const lockedCounts = clearUnlockedRepeatingRows(repeatingRows);
+
+    if (plan.characterName) {
+      charObj.set("name", plan.characterName);
+    }
+
+    Object.keys(plan.proposedAttrs).forEach((attrName) => {
+      setAttr(charId, attrMap, attrName, plan.proposedAttrs[attrName]);
+    });
+
+    MANAGED_REPEATING_SECTIONS.forEach((sec) => {
+      const rowsToInsert = plan.proposedRepeating[sec] || [];
+      rowsToInsert.forEach((rowFields) => {
+        addRepeatingRow(charId, attrMap, sec, rowFields);
+      });
+    });
+
+    const attacksAdded = plan.proposedRepeating.repeating_attacks.length;
+    const featsAdded = plan.proposedRepeating.repeating_feats.length;
+    const traitsAdded = plan.proposedRepeating.repeating_traits.length;
+    const spellsAdded = plan.proposedRepeating.repeating_spells.length;
+    const itemsAdded = plan.proposedRepeating.repeating_inventory.length;
     const lockedTotal = Object.values(lockedCounts).reduce((a, b) => a + b, 0);
+
     const summary =
       `<div style="border:1px solid #1e293b;border-radius:6px;padding:8px;background:#f8fafc;color:#0f172a;">` +
-      `<strong>D&amp;D 5.5e Import Complete: ${charObj.get("name")}</strong><br/>` +
-      `<small>Source Handout: ${handoutObj.get("name")} | ${nowIso}</small><hr style="margin:4px 0;"/>` +
+      `<strong>D&amp;D 5.5e Import Complete: ${escapeHtml(charObj.get("name"))}</strong><br/>` +
+      `<small>Source Handout: ${escapeHtml(handoutObj.get("name"))} | ${escapeHtml(plan.nowIso)}</small><hr style="margin:4px 0;"/>` +
       `Attacks: <b>${attacksAdded}</b> | Feats: <b>${featsAdded}</b> | Traits: <b>${traitsAdded}</b> | Spells: <b>${spellsAdded}</b> | Items: <b>${itemsAdded}</b><br/>` +
-      `<small>Preserved: current <code>hp</code>, <code>character_notes</code>, active overrides, and <b>${lockedTotal}</b> <code>manual_lock</code> rows.</small>` +
+      `<small>Preserved: current <code>hp</code>, <code>character_notes</code>, active overrides, and <b>${lockedTotal}</b> <code>manual_lock</code> rows` +
+      (plan.skippedLockedDuplicates > 0 ? ` (<b>${plan.skippedLockedDuplicates}</b> locked DDB matches skipped)` : "") +
+      `.</small>` +
       `</div>`;
     whisper(who, summary);
   };
@@ -1386,6 +1813,11 @@ const DDB55eImporter = (() => {
   };
 
   const handleImportCommand = (msg) => {
+    if (!playerIsGM(msg.playerid)) {
+      whisper(msg.who, "Permission denied: Only a GM can run <code>!ddb-import</code>.");
+      return;
+    }
+
     const args = parseCommandArgs(msg.content);
     const charObj = resolveTargetCharacter(msg, args.charName);
     if (!charObj) {
@@ -1403,7 +1835,7 @@ const DDB55eImporter = (() => {
     if (!handoutObj) {
       whisper(
         msg.who,
-        `Handout <b>"${args.handoutName}"</b> not found. Create it or pass <code>--handout "Handout Name"</code>.`
+        `Handout <b>"${escapeHtml(args.handoutName)}"</b> not found. Create it or pass <code>--handout "Handout Name"</code>.`
       );
       return;
     }
@@ -1414,7 +1846,7 @@ const DDB55eImporter = (() => {
         if (!stripHtml(rawSource)) {
           whisper(
             msg.who,
-            `Handout <b>"${handoutObj.get("name")}"</b> has empty GM Notes and Notes. Paste your D&amp;D Beyond JSON first.`
+            `Handout <b>"${escapeHtml(handoutObj.get("name"))}"</b> has empty GM Notes and Notes. Paste your D&amp;D Beyond JSON first.`
           );
           return;
         }
@@ -1425,19 +1857,40 @@ const DDB55eImporter = (() => {
         } catch (err) {
           whisper(
             msg.who,
-            `Failed to parse JSON from handout <b>"${handoutObj.get("name")}"</b>: <code>${err.message}</code>`
+            `Failed to parse JSON from handout <b>"${escapeHtml(handoutObj.get("name"))}"</b>: <code>${escapeHtml(err && err.message ? err.message : String(err))}</code>`
           );
           return;
         }
 
         const validationError = validateDdbJson(ddb);
         if (validationError) {
-          whisper(msg.who, validationError);
+          whisper(msg.who, escapeHtml(validationError));
           return;
         }
 
         const existingLastImport = getAttrByName(charObj.id, "ddb_last_import");
         if (existingLastImport) {
+          // Validate proposed import plan before issuing confirmation prompt
+          const { byName: previewAttrMap, repeatingRows: previewRepRows } = loadCharacterAttrMap(charObj.id);
+          let previewPlan;
+          try {
+            previewPlan = buildImportPlan(handoutObj, ddb, previewAttrMap, previewRepRows);
+          } catch (err) {
+            whisper(
+              msg.who,
+              `Import aborted before modifying <b>${escapeHtml(charObj.get("name"))}</b>: <code>${escapeHtml(err && err.message ? err.message : String(err))}</code>`
+            );
+            return;
+          }
+          const previewPlanError = validateImportPlan(previewPlan);
+          if (previewPlanError) {
+            whisper(
+              msg.who,
+              `Import aborted before modifying <b>${escapeHtml(charObj.get("name"))}</b>: <code>${escapeHtml(previewPlanError)}</code>`
+            );
+            return;
+          }
+
           ensureState();
           const token = Math.random().toString(36).slice(2, 10);
           state.DDB55eImporter.pending[token] = {
@@ -1451,10 +1904,10 @@ const DDB55eImporter = (() => {
           whisper(
             msg.who,
             `<div style="border:1px solid #d97706;border-radius:6px;padding:8px;background:#fef3c7;color:#78350f;">` +
-              `<strong>Existing Import Detected for ${charObj.get("name")}</strong><br/>` +
-              `Last imported: <code>${existingLastImport}</code><br/>` +
+              `<strong>Existing Import Detected for ${escapeHtml(charObj.get("name"))}</strong><br/>` +
+              `Last imported: <code>${escapeHtml(existingLastImport)}</code><br/>` +
               `<small>Current <code>hp</code>, <code>character_notes</code>, active overrides, and <code>manual_lock</code> rows will be preserved.</small><br/><br/>` +
-              `[Confirm Overwrite Import](!ddb-confirm ${token})` +
+              `[Confirm Overwrite Import](!ddb-confirm ${escapeHtml(token)})` +
               `</div>`
           );
           return;
@@ -1466,6 +1919,11 @@ const DDB55eImporter = (() => {
   };
 
   const handleConfirmCommand = (msg) => {
+    if (!playerIsGM(msg.playerid)) {
+      whisper(msg.who, "Permission denied: Only a GM can confirm <code>!ddb-confirm</code> overwrite imports.");
+      return;
+    }
+
     ensureState();
     const parts = msg.content.trim().split(/\s+/);
     const token = parts[1];
@@ -1475,11 +1933,6 @@ const DDB55eImporter = (() => {
     }
 
     const req = state.DDB55eImporter.pending[token];
-    if (req.playerId !== msg.playerid && !playerIsGM(msg.playerid)) {
-      whisper(msg.who, "Only the requesting player or GM can confirm this import.");
-      return;
-    }
-
     delete state.DDB55eImporter.pending[token];
 
     const charObj = getObj("character", req.charId);
@@ -1496,12 +1949,15 @@ const DDB55eImporter = (() => {
           const ddb = extractJsonFromText(rawSource);
           const validationError = validateDdbJson(ddb);
           if (validationError) {
-            whisper(msg.who, validationError);
+            whisper(msg.who, escapeHtml(validationError));
             return;
           }
           runImport(charObj, handoutObj, ddb, msg.who);
         } catch (err) {
-          whisper(msg.who, `Import failed while re-reading handout JSON: <code>${err.message}</code>`);
+          whisper(
+            msg.who,
+            `Import failed while re-reading handout JSON: <code>${escapeHtml(err && err.message ? err.message : String(err))}</code>`
+          );
         }
       });
     });

@@ -3,6 +3,13 @@
 All notable changes to this project are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.6] - 2026-12-10
+### Changed
+- `dnd55e_sheet.html`: Replaced HTML5 container tags (`header`, `nav`, `main`, `section`) with `div` containers; removed `id`/`for` attributes on the Roll Mode pill; consolidated repeating `Details` drawer controls into a single preceding `.sheet-desc-state` checkbox (`attr_show_desc`) per row in `repeating_feats`, `repeating_traits`, and `repeating_spells`; converted Tab 4's duplicate override checkboxes and theme dropdown into a read-only inline override reference summary; added hidden `attr_ddb_source_id` inputs across all 5 repeating fieldsets; added `constitution_mod` to `getCoreCombatMods()`; bumped `attr_sheet_version` to `"1.2.6"`.
+- `dnd55e_sheet.css`: Updated repeating `Details` drawer selectors to `.sheet-desc-state:checked` / `:not(:checked) ~ .sheet-desc-drawer` with inline pill badge overlay; fixed Roll20 default `label`, `button[type="roll"]`, and `input[type="number"]` overrides across Light and Dark modes; refactored `.sheet-core-layout`, vitals/AC breakdown, attack detail rows, spell grids, and two-column panels into fluid `flex-wrap` layouts without `@media` query dependency; replaced remaining `inset: 2px` shorthand with explicit `top/right/bottom/left` offsets.
+- `ddb_55e_importer.js`: Enforced GM-only authorization (`playerIsGM`) on `!ddb-import` and `!ddb-confirm`; added `escapeHtml()` sanitization to all dynamic whisper output; refactored `runImport()` into a transactional build-and-validate pipeline before `clearUnlockedRepeatingRows()`; added raw/URL-decoded JSON fast-path in `extractJsonFromText()`; added `ddb_source_id` stamping and locked-row deduplication across all 5 repeating sections; computed `passive_perception` deterministically; verified and hardened D&D Beyond v5 Max HP and spell slot capacity/expended math.
+- `sheet.json` & `README.md`: Unified release version metadata and documentation across all components at `v1.2.6`.
+
 ## [1.2.5] - 2026-12-10
 ### Fixed
 - `ddb_55e_importer.js`: Added automatic extraction of spell damage (`type: "damage"`), healing (`subType: "hit-points"`), temporary HP (`subType: "temporary-hit-points"`), 2024 character-level cantrip scaling (`higherLevelDefinitions`), primary spellcasting ability bonuses (`usePrimaryStat` / `statId`), critical hit dice (`spell_crit_damage`), and chat roll output tokens (`{{damage}}`, `{{damage_type}}`, `{{crit_damage}}`) from `sp.definition.modifiers` during `!ddb-import` (leaving `dnd55e_sheet.html` `v1.2.1` and `dnd55e_sheet.css` `v1.2.4` untouched).
