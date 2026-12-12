@@ -1,12 +1,16 @@
 /*
   File:          ddb_55e_importer.js
-  Version:       v1.2.6
+  Version:       v1.2.7
   Created:       2026-12-08
-  Last Modified: 2026-12-10
+  Last Modified: 2026-12-11
   Description:   Roll20 Pro Mod (API) Sandbox v1.5+ D&D Beyond Character JSON Importer
                  for the D&D 5.5e (2024 Rules) Custom Character Sheet (dnd55e_sheet.html).
 
   CHANGELOG:
+  - v1.2.7 (2026-12-11): Added conditional seeding of sheet roll-state attributes (d20_expr,
+    roll_mode_label, exhaustion_penalty, exhaustion_speed_penalty) in buildImportPlan() when
+    missing from attrMap, while preserving active Roll Mode and Exhaustion states across
+    !ddb-import re-imports; bumped VERSION to 1.2.7.
   - v1.2.6 (2026-12-10): Enforced GM-only authorization (playerIsGM) on both !ddb-import and
     !ddb-confirm handlers; added escapeHtml() sanitization across all dynamic chat whisper
     interpolations; refactored runImport() into a transactional two-phase build-and-validate
@@ -47,7 +51,7 @@
 const DDB55eImporter = (() => {
   "use strict";
 
-  const VERSION = "1.2.6";
+  const VERSION = "1.2.7";
   const DEFAULT_HANDOUT = "DDB Import";
   const CONFIRM_TTL_MS = 10 * 60 * 1000;
 
@@ -1713,6 +1717,21 @@ const DDB55eImporter = (() => {
         show_desc: "0",
         manual_lock: "0"
       });
+    });
+
+    // Derived Roll-State Defaults (seed only when missing so active Roll Mode / Exhaustion survive re-imports)
+    const rollStateDefaults = {
+      d20_expr: "1d20",
+      roll_mode_label: "Normal",
+      exhaustion_penalty: 0,
+      exhaustion_speed_penalty: 0
+    };
+    Object.keys(rollStateDefaults).forEach((key) => {
+      const existing = attrMap[key];
+      const currentVal = existing ? existing.get("current") : undefined;
+      if (currentVal === undefined || currentVal === "") {
+        proposedAttrs[key] = rollStateDefaults[key];
+      }
     });
 
     // Import Metadata

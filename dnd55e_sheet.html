@@ -1,11 +1,16 @@
 <!--
   File:          dnd55e_sheet.html
-  Version:       v1.2.6
+  Version:       v1.2.7
   Created:       2026-12-08
-  Last Modified: 2026-12-10
+  Last Modified: 2026-12-11
   Description:   Roll20 Custom Character Sheet for D&D 5.5e (2024 Core Rules)
 
   CHANGELOG:
+  - v1.2.7 (2026-12-11): Gated recalcAllAttacks() inside recalcCoreStats(forceAttackSync)
+    so repeating attacks only recalculate on sheet:opened, direct pb edits, or when pb or
+    any ability modifier (*_mod) changes; added dedicated listener wrappers for coreChangeEvents
+    and sheet:opened; added spellcheck="false" to all <input type="text" spellcheck="false"> and <textarea spellcheck="false">
+    elements across the sheet; bumped attr_sheet_version to "1.2.7".
   - v1.2.6 (2026-12-10): Replaced unsupported HTML5 container tags (header, nav, main,
     section) with div elements; removed id/for attributes on Roll Mode pill; consolidated
     repeating Details drawer state controls into a single preceding sheet-desc-state checkbox
@@ -36,7 +41,7 @@
 
 <div class="sheet-wrapper">
   <!-- Persistent UI State Inputs (used by CSS attribute selectors) -->
-  <input type="hidden" name="attr_sheet_version" value="1.2.6" />
+  <input type="hidden" name="attr_sheet_version" value="1.2.7" />
   <input type="hidden" class="sheet-theme-state" name="attr_theme_mode" value="dark" />
   <input type="hidden" class="sheet-tab-state" name="attr_sheet_tab" value="core" />
 
@@ -65,7 +70,7 @@
           <div class="sheet-brand-row">
             <div class="sheet-identity-block">
               <div class="sheet-title-tag">D&amp;D 5.5e (2024)</div>
-              <input type="text" class="sheet-char-name" name="attr_character_name" placeholder="Character Name" />
+              <input type="text" spellcheck="false" class="sheet-char-name" name="attr_character_name" placeholder="Character Name" />
             </div>
 
             <div class="sheet-header-controls">
@@ -93,19 +98,19 @@
           <div class="sheet-meta-grid">
             <div class="sheet-meta-field">
               <label>Class &amp; Level</label>
-              <input type="text" name="attr_class_display" placeholder="e.g. Fighter 5" />
+              <input type="text" spellcheck="false" name="attr_class_display" placeholder="e.g. Fighter 5" />
             </div>
             <div class="sheet-meta-field">
               <label>Subclass</label>
-              <input type="text" name="attr_subclass" placeholder="e.g. Battle Master" />
+              <input type="text" spellcheck="false" name="attr_subclass" placeholder="e.g. Battle Master" />
             </div>
             <div class="sheet-meta-field">
               <label>Species</label>
-              <input type="text" name="attr_species" placeholder="e.g. Human" />
+              <input type="text" spellcheck="false" name="attr_species" placeholder="e.g. Human" />
             </div>
             <div class="sheet-meta-field">
               <label>Background</label>
-              <input type="text" name="attr_background" placeholder="e.g. Soldier" />
+              <input type="text" spellcheck="false" name="attr_background" placeholder="e.g. Soldier" />
             </div>
             <div class="sheet-meta-field sheet-meta-sm">
               <label>Total Level</label>
@@ -261,7 +266,7 @@
               </div>
               <div class="sheet-field-stack">
                 <label>Special Senses</label>
-                <input type="text" name="attr_senses" placeholder="Darkvision 60 ft., etc." />
+                <input type="text" spellcheck="false" name="attr_senses" placeholder="Darkvision 60 ft., etc." />
               </div>
             </div>
           </div>
@@ -481,9 +486,9 @@
                 </div>
                 <div class="sheet-hitdice-row">
                   <label>Hit Dice</label>
-                  <input type="text" name="attr_hit_dice" placeholder="1d10" />
+                  <input type="text" spellcheck="false" name="attr_hit_dice" placeholder="1d10" />
                   <span>/</span>
-                  <input type="text" name="attr_hit_dice_max" placeholder="1d10" />
+                  <input type="text" spellcheck="false" name="attr_hit_dice_max" placeholder="1d10" />
                 </div>
               </div>
 
@@ -544,14 +549,14 @@
 
                   <div class="sheet-attack-top">
                     <button type="roll" class="sheet-roll-pill" name="roll_attack" value="&{template:dnd55e} {{charname=@{character_name}}} {{title=@{atk_name}}} {{subtitle=@{atk_range}}} {{mode=@{roll_mode_label}}} @{atk_roll_output} {{desc=@{atk_properties}}}">Roll</button>
-                    <input type="text" name="attr_atk_name" placeholder="Weapon / Attack Name" class="sheet-atk-name" />
+                    <input type="text" spellcheck="false" name="attr_atk_name" placeholder="Weapon / Attack Name" class="sheet-atk-name" />
                     <div class="sheet-badge-inline">
                       <span>Hit</span>
-                      <input type="text" name="attr_atk_tohit_display" value="+0" readonly class="sheet-readonly-chip" />
+                      <input type="text" spellcheck="false" name="attr_atk_tohit_display" value="+0" readonly class="sheet-readonly-chip" />
                     </div>
                     <div class="sheet-badge-inline">
                       <span>Dmg</span>
-                      <input type="text" name="attr_atk_dmg_display" value="1d8" readonly class="sheet-readonly-chip sheet-chip-wide" />
+                      <input type="text" spellcheck="false" name="attr_atk_dmg_display" value="1d8" readonly class="sheet-readonly-chip sheet-chip-wide" />
                     </div>
                     <label class="sheet-lock-mini" title="Manual Lock: Prevents DDB Importer from overwriting this row">
                       <input type="checkbox" name="attr_manual_lock" value="1" />
@@ -580,7 +585,7 @@
                     </div>
                     <div>
                       <label>Dmg Dice</label>
-                      <input type="text" name="attr_atk_dmg" value="1d8" placeholder="1d8" />
+                      <input type="text" spellcheck="false" name="attr_atk_dmg" value="1d8" placeholder="1d8" />
                     </div>
                     <div>
                       <label>+Mod</label>
@@ -592,11 +597,11 @@
                     </div>
                     <div>
                       <label>Type</label>
-                      <input type="text" name="attr_atk_dmg_type" value="Slashing" placeholder="Slashing" />
+                      <input type="text" spellcheck="false" name="attr_atk_dmg_type" value="Slashing" placeholder="Slashing" />
                     </div>
                     <div>
                       <label>Range</label>
-                      <input type="text" name="attr_atk_range" value="5 ft." placeholder="5 ft." />
+                      <input type="text" spellcheck="false" name="attr_atk_range" value="5 ft." placeholder="5 ft." />
                     </div>
                     <div>
                       <label>2024 Mastery</label>
@@ -615,8 +620,8 @@
                   </div>
 
                   <div class="sheet-attack-extra">
-                    <input type="text" name="attr_atk_properties" placeholder="Properties (e.g., Light, Finesse, Thrown 20/60)" />
-                    <textarea name="attr_atk_mastery_text" rows="2" placeholder="2024 Weapon Mastery effect text auto-populates when a Mastery is selected..."></textarea>
+                    <input type="text" spellcheck="false" name="attr_atk_properties" placeholder="Properties (e.g., Light, Finesse, Thrown 20/60)" />
+                    <textarea spellcheck="false" name="attr_atk_mastery_text" rows="2" placeholder="2024 Weapon Mastery effect text auto-populates when a Mastery is selected..."></textarea>
                   </div>
                 </div>
               </fieldset>
@@ -641,7 +646,7 @@
                 <span class="sheet-desc-toggle-label">Details</span>
                 <div class="sheet-repeat-head">
                   <button type="roll" class="sheet-roll-pill" name="roll_feat" value="&{template:dnd55e} {{charname=@{character_name}}} {{title=@{feat_name}}} {{subtitle=@{feat_category} (@{feat_source})}} {{desc=@{feat_description}}}">Show</button>
-                  <input type="text" name="attr_feat_name" placeholder="Feat Name" class="sheet-grow" />
+                  <input type="text" spellcheck="false" name="attr_feat_name" placeholder="Feat Name" class="sheet-grow" />
                   <select name="attr_feat_category" class="sheet-cat-select">
                     <option value="Origin Feat">Origin Feat</option>
                     <option value="General Feat">General Feat</option>
@@ -655,17 +660,17 @@
                   </label>
                 </div>
                 <div class="sheet-repeat-subrow">
-                  <input type="text" name="attr_feat_source" placeholder="Source (e.g., Background, Level 4)" />
+                  <input type="text" spellcheck="false" name="attr_feat_source" placeholder="Source (e.g., Background, Level 4)" />
                   <div class="sheet-uses-inline">
                     <span>Uses</span>
                     <input type="number" name="attr_feat_uses" value="0" min="0" />
                     <span>/</span>
                     <input type="number" name="attr_feat_uses_max" value="0" min="0" />
-                    <input type="text" name="attr_feat_recharge" placeholder="SR / LR" class="sheet-recharge-in" />
+                    <input type="text" spellcheck="false" name="attr_feat_recharge" placeholder="SR / LR" class="sheet-recharge-in" />
                   </div>
                 </div>
                 <div class="sheet-desc-drawer">
-                  <textarea name="attr_feat_description" rows="2" placeholder="Feat rules and benefits..."></textarea>
+                  <textarea spellcheck="false" name="attr_feat_description" rows="2" placeholder="Feat rules and benefits..."></textarea>
                 </div>
               </div>
             </fieldset>
@@ -684,7 +689,7 @@
                 <span class="sheet-desc-toggle-label">Details</span>
                 <div class="sheet-repeat-head">
                   <button type="roll" class="sheet-roll-pill" name="roll_trait" value="&{template:dnd55e} {{charname=@{character_name}}} {{title=@{trait_name}}} {{subtitle=@{trait_source}}} {{desc=@{trait_description}}}">Show</button>
-                  <input type="text" name="attr_trait_name" placeholder="Feature or Trait Name" class="sheet-grow" />
+                  <input type="text" spellcheck="false" name="attr_trait_name" placeholder="Feature or Trait Name" class="sheet-grow" />
                   <select name="attr_trait_source" class="sheet-cat-select">
                     <option value="Class">Class</option>
                     <option value="Subclass">Subclass</option>
@@ -703,11 +708,11 @@
                     <input type="number" name="attr_trait_uses" value="0" min="0" />
                     <span>/</span>
                     <input type="number" name="attr_trait_uses_max" value="0" min="0" />
-                    <input type="text" name="attr_trait_recharge" placeholder="Short / Long Rest" class="sheet-recharge-in" />
+                    <input type="text" spellcheck="false" name="attr_trait_recharge" placeholder="Short / Long Rest" class="sheet-recharge-in" />
                   </div>
                 </div>
                 <div class="sheet-desc-drawer">
-                  <textarea name="attr_trait_description" rows="2" placeholder="Feature or trait description..."></textarea>
+                  <textarea spellcheck="false" name="attr_trait_description" rows="2" placeholder="Feature or trait description..."></textarea>
                 </div>
               </div>
             </fieldset>
@@ -720,13 +725,13 @@
             <div class="sheet-card-header">
               <h3>Proficiencies &amp; Languages</h3>
             </div>
-            <textarea name="attr_proficiencies_notes" rows="5" placeholder="Armor, Weapons, Tools, Languages..."></textarea>
+            <textarea spellcheck="false" name="attr_proficiencies_notes" rows="5" placeholder="Armor, Weapons, Tools, Languages..."></textarea>
           </div>
           <div class="sheet-card">
             <div class="sheet-card-header">
               <h3>Character Notes (Preserved on Import)</h3>
             </div>
-            <textarea name="attr_character_notes" rows="5" placeholder="Backstory, allies, session notes... (Never overwritten by DDB Importer)"></textarea>
+            <textarea spellcheck="false" name="attr_character_notes" rows="5" placeholder="Backstory, allies, session notes... (Never overwritten by DDB Importer)"></textarea>
           </div>
         </div>
       </div>
@@ -815,7 +820,7 @@
                   <input type="checkbox" name="attr_spell_prepared" value="1" />
                   <span>Prep</span>
                 </label>
-                <input type="text" name="attr_spell_name" placeholder="Spell Name" class="sheet-grow" />
+                <input type="text" spellcheck="false" name="attr_spell_name" placeholder="Spell Name" class="sheet-grow" />
                 <select name="attr_spell_level" class="sheet-lvl-select">
                   <option value="0">Cantrip</option>
                   <option value="1">1st</option>
@@ -828,7 +833,7 @@
                   <option value="8">8th</option>
                   <option value="9">9th</option>
                 </select>
-                <input type="text" name="attr_spell_school" placeholder="School" class="sheet-school-in" />
+                <input type="text" spellcheck="false" name="attr_spell_school" placeholder="School" class="sheet-school-in" />
                 <label class="sheet-lock-mini" title="Manual Lock: Prevents DDB Importer from overwriting this row">
                   <input type="checkbox" name="attr_manual_lock" value="1" />
                   <span class="sheet-lock-badge">LOCK</span>
@@ -836,10 +841,10 @@
               </div>
 
               <div class="sheet-spell-details-grid">
-                <div><label>Cast Time</label><input type="text" name="attr_spell_casting_time" placeholder="1 Action" /></div>
-                <div><label>Range</label><input type="text" name="attr_spell_range" placeholder="60 ft." /></div>
-                <div><label>Components</label><input type="text" name="attr_spell_components" placeholder="V, S, M" /></div>
-                <div><label>Duration</label><input type="text" name="attr_spell_duration" placeholder="Instantaneous" /></div>
+                <div><label>Cast Time</label><input type="text" spellcheck="false" name="attr_spell_casting_time" placeholder="1 Action" /></div>
+                <div><label>Range</label><input type="text" spellcheck="false" name="attr_spell_range" placeholder="60 ft." /></div>
+                <div><label>Components</label><input type="text" spellcheck="false" name="attr_spell_components" placeholder="V, S, M" /></div>
+                <div><label>Duration</label><input type="text" spellcheck="false" name="attr_spell_duration" placeholder="Instantaneous" /></div>
                 <div class="sheet-flags-inline">
                   <label><input type="checkbox" name="attr_spell_concentration" value="1" /> C</label>
                   <label><input type="checkbox" name="attr_spell_ritual" value="1" /> R</label>
@@ -864,11 +869,11 @@
                     <option value="CHA">CHA</option>
                   </select>
                 </div>
-                <div><label>Damage / Heal</label><input type="text" name="attr_spell_damage" placeholder="8d6" /></div>
-                <div><label>Dmg Type</label><input type="text" name="attr_spell_damage_type" placeholder="Fire" /></div>
+                <div><label>Damage / Heal</label><input type="text" spellcheck="false" name="attr_spell_damage" placeholder="8d6" /></div>
+                <div><label>Dmg Type</label><input type="text" spellcheck="false" name="attr_spell_damage_type" placeholder="Fire" /></div>
               </div>
               <div class="sheet-desc-drawer">
-                <textarea name="attr_spell_description" rows="2" placeholder="Spell rules and higher-level scaling..."></textarea>
+                <textarea spellcheck="false" name="attr_spell_description" rows="2" placeholder="Spell rules and higher-level scaling..."></textarea>
               </div>
             </div>
           </fieldset>
@@ -914,9 +919,9 @@
               <div class="sheet-override-item sheet-override-summary-item"><span class="sheet-ovr-badge">OVR</span><span><strong>Spell Attack</strong> &mdash; Spellcasting &rarr; Metrics (<code>spell_atk_override</code>)</span></div>
             </div>
             <div class="sheet-ddb-meta">
-              <div><strong>Last DDB Import:</strong> <input type="text" name="attr_ddb_last_import" readonly placeholder="Never" class="sheet-readonly-inline" /></div>
-              <div><strong>DDB Character ID:</strong> <input type="text" name="attr_ddb_character_id" readonly placeholder="-" class="sheet-readonly-inline" /></div>
-              <div><strong>Source Handout:</strong> <input type="text" name="attr_ddb_import_source" readonly placeholder="-" class="sheet-readonly-inline" /></div>
+              <div><strong>Last DDB Import:</strong> <input type="text" spellcheck="false" name="attr_ddb_last_import" readonly placeholder="Never" class="sheet-readonly-inline" /></div>
+              <div><strong>DDB Character ID:</strong> <input type="text" spellcheck="false" name="attr_ddb_character_id" readonly placeholder="-" class="sheet-readonly-inline" /></div>
+              <div><strong>Source Handout:</strong> <input type="text" spellcheck="false" name="attr_ddb_import_source" readonly placeholder="-" class="sheet-readonly-inline" /></div>
             </div>
           </div>
         </div>
@@ -933,8 +938,8 @@
               <div class="sheet-repeat-head">
                 <label class="sheet-prep-check" title="Equipped"><input type="checkbox" name="attr_item_equipped" value="1" /><span>Eq</span></label>
                 <label class="sheet-prep-check" title="Attuned"><input type="checkbox" name="attr_item_attuned" value="1" /><span>Att</span></label>
-                <input type="text" name="attr_item_name" placeholder="Item Name" class="sheet-grow" />
-                <input type="text" name="attr_item_type" placeholder="Type (Weapon, Armor, Gear)" class="sheet-item-type-in" />
+                <input type="text" spellcheck="false" name="attr_item_name" placeholder="Item Name" class="sheet-grow" />
+                <input type="text" spellcheck="false" name="attr_item_type" placeholder="Type (Weapon, Armor, Gear)" class="sheet-item-type-in" />
                 <div class="sheet-qty-wt">
                   <label>Qty</label><input type="number" name="attr_item_qty" value="1" min="0" />
                   <label>Wt</label><input type="number" name="attr_item_weight" value="0" min="0" step="0.1" />
@@ -944,7 +949,7 @@
                   <span class="sheet-lock-badge">LOCK</span>
                 </label>
               </div>
-              <textarea name="attr_item_description" rows="2" placeholder="Item description, properties, or notes..."></textarea>
+              <textarea spellcheck="false" name="attr_item_description" rows="2" placeholder="Item description, properties, or notes..."></textarea>
             </div>
           </fieldset>
         </div>
@@ -1138,7 +1143,7 @@
   on("change:exhaustion change:base_speed change:speed_override", updateExhaustionAndSpeed);
 
   // Core Character Sheet Calculations
-  const recalcCoreStats = () => {
+  const recalcCoreStats = (forceAttackSync = false) => {
     const attrsToRead = [
       "level",
       "pb",
@@ -1164,7 +1169,7 @@
     ];
 
     ABILITIES.forEach((ab) => {
-      attrsToRead.push(ab, `${ab}_save_prof`, `${ab}_save_misc`);
+      attrsToRead.push(ab, `${ab}_mod`, `${ab}_save_prof`, `${ab}_save_misc`);
     });
 
     Object.keys(SKILL_ABILITY_MAP).forEach((skill) => {
@@ -1174,11 +1179,15 @@
     getAttrs(attrsToRead, (v) => {
       const updates = {};
       const mods = {};
+      let attackInputsChanged = false;
 
       // 1. 2024 Ability Modifiers
       ABILITIES.forEach((ab) => {
         const score = toInt(v[ab], 10);
         const mod = Math.floor((score - 10) / 2);
+        if (mod !== toInt(v[`${ab}_mod`], 0)) {
+          attackInputsChanged = true;
+        }
         mods[ab] = mod;
         updates[`${ab}_mod`] = mod;
       });
@@ -1186,6 +1195,9 @@
       // 2. Proficiency Bonus Scaling (respecting pb_override)
       const level = Math.max(1, Math.min(20, toInt(v.level, 1)));
       const pb = v.pb_override === "1" ? toInt(v.pb, 2) : Math.ceil(level / 4) + 1;
+      if (pb !== toInt(v.pb, 2)) {
+        attackInputsChanged = true;
+      }
       if (v.pb_override !== "1") {
         updates.pb = pb;
       }
@@ -1241,7 +1253,9 @@
       }
 
       setAttrs(updates, { silent: false }, () => {
-        recalcAllAttacks();
+        if (forceAttackSync === true || attackInputsChanged) {
+          recalcAllAttacks();
+        }
       });
     });
   };
@@ -1273,7 +1287,10 @@
   Object.keys(SKILL_ABILITY_MAP).forEach((skill) => {
     coreChangeEvents.push(`change:${skill}_prof`, `change:${skill}_misc`);
   });
-  on(coreChangeEvents.join(" "), recalcCoreStats);
+  on(coreChangeEvents.join(" "), (eventInfo) => {
+    const isPbDirectChange = Boolean(eventInfo && eventInfo.sourceAttribute === "pb");
+    recalcCoreStats(isPbDirectChange);
+  });
 
   // Repeating Attacks Calculation & 2024 Weapon Mastery Auto-Text
   const computeAttackRow = (rowId, v, core) => {
@@ -1472,7 +1489,7 @@
   on("sheet:opened", () => {
     updateRollMode();
     updateExhaustionAndSpeed();
-    recalcCoreStats();
+    recalcCoreStats(true);
     recalcTotalWeight();
   });
 })();

@@ -1,11 +1,13 @@
 /*
   File:          dnd55e_sheet.css
-  Version:       v1.2.6
+  Version:       v1.2.7
   Created:       2026-12-08
-  Last Modified: 2026-12-10
+  Last Modified: 2026-12-11
   Description:   Styling for Roll20 D&D 5.5e (2024 Rules) Custom Character Sheet & Roll Template
 
   CHANGELOG:
+  - v1.2.7 (2026-12-11): Version metadata lockstep with dnd55e_sheet.html and ddb_55e_importer.js
+    (no visual or CSS sanitizer changes).
   - v1.2.6 (2026-12-10): Updated repeating Details drawer selectors to target checkbox state
     directly (.sheet-desc-state:checked / :not(:checked) ~ .sheet-desc-drawer) with inline grid
     pill toggle overlay; updated .sheet-control-pill and .sheet-inspiration-pill rules to reset
