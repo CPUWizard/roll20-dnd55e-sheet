@@ -1,4 +1,7 @@
-# GM Guide: Importing D&D Beyond Characters Into Roll20
+> [!WARNING]
+> **Deprecated:** This guide has been superseded by [GM_DDB_55e_Importer_Guide.md](./GM_DDB_55e_Importer_Guide.md) for the unified **v1.3.0+** importer (`ddb_55e_importer.js`), which covers both `!ddb-import` (including `--create`) and `!monster-import`.
+
+# GM Guide: Importing D&D Beyond Characters Into Roll20 (Deprecated)
 
 Use this workflow whenever a player sends you their exported D&D Beyond character JSON file (or updates their character on D&D Beyond).
 

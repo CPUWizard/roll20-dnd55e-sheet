@@ -1,12 +1,25 @@
 /*
   File:          ddb_55e_importer.js
-  Version:       v1.2.7
+  Version:       v1.3.0
   Created:       2026-12-08
-  Last Modified: 2026-12-11
-  Description:   Roll20 Pro Mod (API) Sandbox v1.5+ D&D Beyond Character JSON Importer
-                 for the D&D 5.5e (2024 Rules) Custom Character Sheet (dnd55e_sheet.html).
+  Last Modified: 2026-12-12
+  Description:   Roll20 Pro Mod (API) Sandbox v1.5+ Unified D&D Beyond Character &
+                 5.5e Monster JSON Importer for the D&D 5.5e (2024 Rules) Custom
+                 Character Sheet (dnd55e_sheet.html).
+
+  COMMANDS:
+  - !ddb-import [--char "Character Name"] [--handout "DDB Import"] [--create]
+  - !ddb-confirm <token>
+  - !monster-import [--char "Monster Name"] [--handout "Monster Import"] [--create] [--no-token]
+  - !monster-confirm <token>
 
   CHANGELOG:
+  - v1.3.0 (2026-12-12): Merged 5.5e Monster Importer (v1.1.0) into ddb_55e_importer.js as
+    a single unified Roll20 Mod script (!ddb-import + !monster-import); added --create support
+    to !ddb-import (auto-creating a Character named from --char or DDB character name when
+    missing); added !monster-import / !monster-confirm with automatic selected token setup
+    (linked character, nameplate, unlinked Bar 1 HP, linked Bar 2 AC, Dynamic Lighting vision,
+    and default token, with --no-token opt-out); bumped VERSION to 1.3.0.
   - v1.2.7 (2026-12-11): Added conditional seeding of sheet roll-state attributes (d20_expr,
     roll_mode_label, exhaustion_penalty, exhaustion_speed_penalty) in buildImportPlan() when
     missing from attrMap, while preserving active Roll Mode and Exhaustion states across
@@ -51,9 +64,29 @@
 const DDB55eImporter = (() => {
   "use strict";
 
-  const VERSION = "1.2.7";
+  const VERSION = "1.3.0";
   const DEFAULT_HANDOUT = "DDB Import";
+  const DEFAULT_MONSTER_HANDOUT = "Monster Import";
   const CONFIRM_TTL_MS = 10 * 60 * 1000;
+
+  const REQUIRED_MONSTER_NUMERIC_ATTRS = [
+    "ac",
+    "hp_max",
+    "base_speed",
+    "strength",
+    "dexterity",
+    "constitution",
+    "intelligence",
+    "wisdom",
+    "charisma",
+    "strength_mod",
+    "dexterity_mod",
+    "constitution_mod",
+    "intelligence_mod",
+    "wisdom_mod",
+    "charisma_mod",
+    "pb"
+  ];
 
   const STAT_MAP = {
     1: "strength",
@@ -326,7 +359,27 @@ const DDB55eImporter = (() => {
     return null;
   };
 
-  const parseCommandArgs = (content) => {
+  const validateMonsterJson = (data) => {
+    if (!data || typeof data !== "object") {
+      return "Parsed JSON is not an object.";
+    }
+    if (!data.attributes || typeof data.attributes !== "object") {
+      return "Invalid Monster JSON: missing `attributes` object.";
+    }
+    if (!data.attributes.character_name || !String(data.attributes.character_name).trim()) {
+      return "Invalid Monster JSON: missing `attributes.character_name`.";
+    }
+    for (let i = 0; i < REQUIRED_MONSTER_NUMERIC_ATTRS.length; i++) {
+      const key = REQUIRED_MONSTER_NUMERIC_ATTRS[i];
+      const val = Number(data.attributes[key]);
+      if (!Number.isFinite(val)) {
+        return `Invalid Monster JSON: \`attributes.${key}\` must be a finite number.`;
+      }
+    }
+    return null;
+  };
+
+  const parseCommandArgs = (content, defaultHandout = DEFAULT_HANDOUT) => {
     const normalized = content.replace(/[\u201C\u201D]/g, '"').replace(/[\u2018\u2019]/g, "'");
     const tokens = [];
     const regex = /"([^"]*)"|'([^']*)'|(\S+)/g;
@@ -338,7 +391,9 @@ const DDB55eImporter = (() => {
     const args = {
       command: tokens[0] || "",
       charName: null,
-      handoutName: DEFAULT_HANDOUT
+      handoutName: defaultHandout,
+      createIfMissing: false,
+      skipTokenSetup: false
     };
 
     for (let i = 1; i < tokens.length; i++) {
@@ -347,6 +402,10 @@ const DDB55eImporter = (() => {
         args.charName = tokens[++i];
       } else if (t === "--handout" && i + 1 < tokens.length) {
         args.handoutName = tokens[++i];
+      } else if (t === "--create") {
+        args.createIfMissing = true;
+      } else if (t === "--no-token") {
+        args.skipTokenSetup = true;
       }
     }
     return args;
@@ -386,6 +445,11 @@ const DDB55eImporter = (() => {
     return { byName, repeatingRows };
   };
 
+  const ROLL20_MAX_BOUND_ATTRS = {
+    hp_max: "hp",
+    hit_dice_max: "hit_dice"
+  };
+
   const setAttr = (charId, attrMap, name, value) => {
     const strVal = value === undefined || value === null ? "" : String(value);
     if (attrMap[name]) {
@@ -396,6 +460,21 @@ const DDB55eImporter = (() => {
         name,
         current: strVal
       });
+    }
+
+    // Roll20 sheet inputs named attr_<base>_max bind to the base attribute's `.max` property
+    const baseName = ROLL20_MAX_BOUND_ATTRS[name];
+    if (baseName) {
+      if (attrMap[baseName]) {
+        attrMap[baseName].set("max", strVal);
+      } else {
+        attrMap[baseName] = createObj("attribute", {
+          _characterid: charId,
+          name: baseName,
+          current: strVal,
+          max: strVal
+        });
+      }
     }
   };
 
@@ -1813,40 +1892,589 @@ const DDB55eImporter = (() => {
     whisper(who, summary);
   };
 
+  // ==================== TOKEN BAR & VISION SETUP (MONSTERS) ====================
+
+  const extractSelectedTokenIds = (msg) => {
+    if (!Array.isArray(msg.selected)) return [];
+    return msg.selected
+      .filter((sel) => sel && sel._type === "graphic" && sel._id)
+      .map((sel) => sel._id);
+  };
+
+  const parseMaxSightRange = (sensesStr) => {
+    if (!sensesStr || typeof sensesStr !== "string") return 0;
+    const matches = sensesStr.match(/(?:darkvision|blindsight|truesight|tremorsense)\s+(\d+)\s*ft/gi);
+    if (!matches) return 0;
+    let maxRange = 0;
+    matches.forEach((m) => {
+      const numMatch = m.match(/(\d+)/);
+      if (numMatch) {
+        const val = parseInt(numMatch[1], 10);
+        if (val > maxRange) maxRange = val;
+      }
+    });
+    return maxRange;
+  };
+
+  const configureSelectedTokens = (charObj, attrMap, tokenIds, skipTokenSetup) => {
+    if (skipTokenSetup || !Array.isArray(tokenIds) || tokenIds.length === 0) {
+      return 0;
+    }
+
+    const hpMaxAttr = attrMap.hp_max;
+    const hpAttr = attrMap.hp;
+    const acAttr = attrMap.ac;
+    const sensesAttr = attrMap.senses;
+
+    const hpMaxVal = hpMaxAttr ? Number(hpMaxAttr.get("current")) || 1 : 1;
+    const hpCurVal = hpAttr ? Number(hpAttr.get("current")) || hpMaxVal : hpMaxVal;
+    const acVal = acAttr ? Number(acAttr.get("current")) || 10 : 10;
+    const sightRange = sensesAttr ? parseMaxSightRange(String(sensesAttr.get("current") || "")) : 0;
+    const charName = charObj.get("name");
+
+    let configuredCount = 0;
+    tokenIds.forEach((tokId) => {
+      const tok = getObj("graphic", tokId);
+      if (!tok || tok.get("_subtype") !== "token") return;
+
+      // Link token to the character sheet and show nameplate
+      tok.set({
+        represents: charObj.id,
+        name: charName,
+        showname: true
+      });
+
+      // Bar 1: Unlinked HP/HP_Max (best practice for NPCs/Monsters so multiple copies don't share HP)
+      tok.set({
+        bar1_link: "",
+        bar1_value: hpCurVal,
+        bar1_max: hpMaxVal,
+        showplayers_bar1: false
+      });
+
+      // Bar 2: Linked to `ac` attribute (or static value if attribute missing)
+      if (acAttr) {
+        tok.set({
+          bar2_link: acAttr.id,
+          bar2_value: acVal,
+          bar2_max: "",
+          showplayers_bar2: false
+        });
+      } else {
+        tok.set({
+          bar2_link: "",
+          bar2_value: acVal,
+          bar2_max: ""
+        });
+      }
+
+      // Configure Updated Dynamic Lighting night vision when monster has Darkvision/Blindsight/Truesight
+      if (sightRange > 0) {
+        tok.set({
+          has_bright_light_vision: true,
+          has_night_vision: true,
+          night_vision_distance: sightRange,
+          night_vision_effect: "none"
+        });
+      }
+
+      configuredCount += 1;
+    });
+
+    // Save the first configured token as the character's default token
+    if (configuredCount > 0) {
+      const primaryTok = getObj("graphic", tokenIds[0]);
+      if (primaryTok && typeof setDefaultTokenForCharacter === "function") {
+        setDefaultTokenForCharacter(charObj, primaryTok);
+      }
+    }
+
+    return configuredCount;
+  };
+
+  // ==================== MONSTER PLAN BUILDER & VALIDATION ====================
+
+  const validateMonsterPlan = (plan) => {
+    if (!plan || typeof plan !== "object") {
+      return "Internal error: empty monster import plan.";
+    }
+
+    const attrKeys = Object.keys(plan.proposedAttrs);
+    for (let i = 0; i < attrKeys.length; i++) {
+      const k = attrKeys[i];
+      const v = plan.proposedAttrs[k];
+      if (typeof v === "number" && !Number.isFinite(v)) {
+        return `Validation failed: attribute "${k}" evaluated to NaN/Infinity.`;
+      }
+    }
+
+    const attacks = plan.proposedRepeating.repeating_attacks || [];
+    for (let i = 0; i < attacks.length; i++) {
+      const row = attacks[i];
+      const label = row.atk_name || `Attack #${i + 1}`;
+      if (!Number.isFinite(Number(row.atk_tohit))) {
+        return `Validation failed on attack "${label}": invalid \`atk_tohit\`.`;
+      }
+      if (!hasBalancedRollSyntax(row.atk_roll_output)) {
+        return `Validation failed on attack "${label}": malformed \`atk_roll_output\`.`;
+      }
+    }
+
+    const spells = plan.proposedRepeating.repeating_spells || [];
+    for (let i = 0; i < spells.length; i++) {
+      const row = spells[i];
+      const label = row.spell_name || `Spell #${i + 1}`;
+      if (!hasBalancedRollSyntax(row.spell_roll_output)) {
+        return `Validation failed on spell "${label}": malformed \`spell_roll_output\`.`;
+      }
+    }
+
+    return null;
+  };
+
+  const buildMonsterImportPlan = (handoutObj, monsterData, attrMap, repeatingRows) => {
+    const srcAttrs = monsterData.attributes || {};
+    const proposedAttrs = {};
+    const proposedRepeating = {
+      repeating_attacks: [],
+      repeating_feats: [],
+      repeating_traits: [],
+      repeating_spells: [],
+      repeating_inventory: []
+    };
+
+    const lockedRegistry = collectLockedRowRegistry(repeatingRows);
+    let skippedLockedDuplicates = 0;
+
+    // Respect manual sheet overrides when re-importing over an existing sheet
+    const pbOverride = isOverrideActive(attrMap, "pb_override");
+    const acOverride = isOverrideActive(attrMap, "ac_override");
+    const initOverride = isOverrideActive(attrMap, "init_override");
+    const speedOverride = isOverrideActive(attrMap, "speed_override");
+    const spellDcOverride = isOverrideActive(attrMap, "spell_dc_override");
+    const spellAtkOverride = isOverrideActive(attrMap, "spell_atk_override");
+
+    const monsterName = String(srcAttrs.character_name).trim();
+    proposedAttrs.character_name = monsterName;
+    proposedAttrs.is_npc = "1";
+
+    // Map Monster Header Metadata onto dnd55e_sheet.html fields
+    const sizeStr = String(srcAttrs.size || "Medium").trim();
+    const typeStr = String(srcAttrs.type || "Monster").trim();
+    const alignStr = String(srcAttrs.alignment || "Unaligned").trim();
+    const crStr = String(srcAttrs.cr || "0").trim();
+    const xpNum = Number(srcAttrs.xp || 0);
+
+    proposedAttrs.size = sizeStr;
+    proposedAttrs.type = typeStr;
+    proposedAttrs.alignment = alignStr;
+    proposedAttrs.species = `${sizeStr} ${typeStr}, ${alignStr}`;
+    proposedAttrs.class_display = `CR ${crStr} (${xpNum.toLocaleString()} XP)`;
+    proposedAttrs.level = Math.max(1, Math.min(20, Math.round(Number(crStr) || 1)));
+    proposedAttrs.xp = xpNum;
+
+    if (srcAttrs.habitat !== undefined) {
+      proposedAttrs.habitat = String(srcAttrs.habitat || "");
+    }
+    if (srcAttrs.treasure !== undefined) {
+      proposedAttrs.treasure = String(srcAttrs.treasure || "");
+    }
+    if (srcAttrs.habitat || srcAttrs.treasure) {
+      const bgParts = [];
+      if (srcAttrs.habitat) bgParts.push(`Habitat: ${srcAttrs.habitat}`);
+      if (srcAttrs.treasure) bgParts.push(`Treasure: ${srcAttrs.treasure}`);
+      proposedAttrs.background = bgParts.join(" | ");
+    }
+
+    if (!pbOverride) {
+      proposedAttrs.pb = Number(srcAttrs.pb || 2);
+    }
+
+    // Core Combat Attributes
+    if (!acOverride) {
+      proposedAttrs.ac = Number(srcAttrs.ac || 10);
+      proposedAttrs.ac_base = Number(srcAttrs.ac_base !== undefined ? srcAttrs.ac_base : srcAttrs.ac || 10);
+      proposedAttrs.ac_dex_cap = String(srcAttrs.ac_dex_cap || "full");
+      proposedAttrs.ac_shield = Number(srcAttrs.ac_shield || 0);
+      proposedAttrs.ac_misc = Number(srcAttrs.ac_misc || 0);
+    }
+
+    if (!initOverride) {
+      const initBonus = Number(srcAttrs.initiative || 0);
+      proposedAttrs.initiative = initBonus;
+      proposedAttrs.initiative_score = Number(
+        srcAttrs.initiative_score !== undefined ? srcAttrs.initiative_score : 10 + initBonus
+      );
+    }
+
+    const hpMax = Math.max(1, Number(srcAttrs.hp_max || 1));
+    proposedAttrs.hp_max = hpMax;
+    if (!attrMap.hp || !attrMap.hp.get("current")) {
+      proposedAttrs.hp = hpMax;
+    }
+    proposedAttrs.hp_temp = Number(srcAttrs.hp_temp || 0);
+    const hdFormula = String(srcAttrs.hit_dice_max || "1d8");
+    proposedAttrs.hit_dice_max = hdFormula;
+    if (!attrMap.hit_dice || !attrMap.hit_dice.get("current")) {
+      proposedAttrs.hit_dice = hdFormula;
+    }
+
+    const baseSpd = Number(srcAttrs.base_speed || 30);
+    proposedAttrs.base_speed = baseSpd;
+    const exLevel = attrMap.exhaustion ? parseInt(attrMap.exhaustion.get("current"), 10) || 0 : 0;
+    if (!speedOverride) {
+      const rawSpeedText = String(srcAttrs.speed || `${baseSpd} ft.`);
+      if (exLevel > 0) {
+        proposedAttrs.speed = `${Math.max(0, baseSpd - 5 * exLevel)} ft.`;
+      } else {
+        proposedAttrs.speed = rawSpeedText;
+      }
+    }
+
+    // Ability Scores, Modifiers & Saving Throws
+    const abilities = ["strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"];
+    abilities.forEach((ab) => {
+      const score = Number(srcAttrs[ab] !== undefined ? srcAttrs[ab] : 10);
+      const mod = Number(srcAttrs[`${ab}_mod`] !== undefined ? srcAttrs[`${ab}_mod`] : Math.floor((score - 10) / 2));
+      const save = Number(srcAttrs[`${ab}_save`] !== undefined ? srcAttrs[`${ab}_save`] : mod);
+      proposedAttrs[ab] = score;
+      proposedAttrs[`${ab}_mod`] = mod;
+      proposedAttrs[`${ab}_save`] = save;
+      proposedAttrs[`${ab}_save_prof`] = save > mod ? "1" : "0";
+    });
+
+    // Senses, Defenses, Gear & Proficiencies Notes
+    proposedAttrs.passive_perception = Number(
+      srcAttrs.passive_perception !== undefined
+        ? srcAttrs.passive_perception
+        : 10 + Number(proposedAttrs.wisdom_mod || 0)
+    );
+    proposedAttrs.senses = String(srcAttrs.senses || "");
+    proposedAttrs.languages = String(srcAttrs.languages || "");
+    proposedAttrs.vulnerabilities = String(srcAttrs.vulnerabilities || "");
+    proposedAttrs.resistances = String(srcAttrs.resistances || "");
+    proposedAttrs.immunities = String(srcAttrs.immunities || "");
+    proposedAttrs.gear = String(srcAttrs.gear || "");
+
+    const defenseSummary = [];
+    if (proposedAttrs.vulnerabilities) defenseSummary.push(`Vulnerabilities: ${proposedAttrs.vulnerabilities}`);
+    if (proposedAttrs.resistances) defenseSummary.push(`Resistances: ${proposedAttrs.resistances}`);
+    if (proposedAttrs.immunities) defenseSummary.push(`Immunities: ${proposedAttrs.immunities}`);
+    if (proposedAttrs.gear) defenseSummary.push(`Gear: ${proposedAttrs.gear}`);
+    if (proposedAttrs.languages) defenseSummary.push(`Languages: ${proposedAttrs.languages}`);
+    proposedAttrs.proficiencies_notes = defenseSummary.join("\n");
+
+    // Spellcasting Attributes
+    proposedAttrs.spellcasting_ability = String(srcAttrs.spellcasting_ability || "none");
+    if (!spellDcOverride) {
+      proposedAttrs.spell_save_dc = Number(srcAttrs.spell_save_dc || 10);
+    }
+    if (!spellAtkOverride) {
+      proposedAttrs.spell_attack_bonus = Number(srcAttrs.spell_attack_bonus || 0);
+    }
+
+    // Seed Roll-State Defaults only when missing so active Roll Mode / Exhaustion persist across re-imports
+    const rollStateDefaults = {
+      d20_expr: srcAttrs.d20_expr || "1d20",
+      roll_mode_label: srcAttrs.roll_mode_label || "Normal",
+      exhaustion_penalty: srcAttrs.exhaustion_penalty !== undefined ? srcAttrs.exhaustion_penalty : 0,
+      exhaustion_speed_penalty:
+        srcAttrs.exhaustion_speed_penalty !== undefined ? srcAttrs.exhaustion_speed_penalty : 0
+    };
+    Object.keys(rollStateDefaults).forEach((key) => {
+      const existing = attrMap[key];
+      const currentVal = existing ? existing.get("current") : undefined;
+      if (currentVal === undefined || currentVal === "") {
+        proposedAttrs[key] = rollStateDefaults[key];
+      }
+    });
+
+    // Repeating Sections
+    const traitsList = Array.isArray(monsterData.repeating_traits) ? monsterData.repeating_traits : [];
+    traitsList.forEach((tr, idx) => {
+      if (!tr || typeof tr !== "object") return;
+      const tName = String(tr.trait_name || `Trait ${idx + 1}`).trim();
+      const sourceId = String(tr.ddb_source_id || `trait:monster:${normalizeIdentityText(tName) || idx}`);
+      if (matchesExistingLockedRow(lockedRegistry, "repeating_traits", sourceId, tName)) {
+        skippedLockedDuplicates++;
+        return;
+      }
+      proposedRepeating.repeating_traits.push({
+        ddb_source_id: sourceId,
+        trait_name: tName,
+        trait_source: String(tr.trait_source || "Trait"),
+        trait_description: String(tr.trait_description || ""),
+        show_desc: tr.show_desc !== undefined ? String(tr.show_desc) : "0",
+        manual_lock: "0"
+      });
+    });
+
+    const attacksList = Array.isArray(monsterData.repeating_attacks) ? monsterData.repeating_attacks : [];
+    attacksList.forEach((atk, idx) => {
+      if (!atk || typeof atk !== "object") return;
+      const aName = String(atk.atk_name || `Attack ${idx + 1}`).trim();
+      const sourceId = String(atk.ddb_source_id || `atk:monster:${normalizeIdentityText(aName) || idx}`);
+      if (matchesExistingLockedRow(lockedRegistry, "repeating_attacks", sourceId, aName)) {
+        skippedLockedDuplicates++;
+        return;
+      }
+      const toHit = Number(atk.atk_tohit || 0);
+      const dmgFormula = String(atk.atk_dmg_formula || atk.atk_dmg || "1d6");
+      const critDmg = String(atk.atk_crit_dmg || "0");
+      const dmgType = String(atk.atk_dmg_type || "Slashing");
+      const defaultRollOut =
+        "{{roll=[[@{d20_expr} + @{atk_tohit} + @{exhaustion_penalty}]]}} " +
+        "{{damage=[[@{atk_dmg_formula}]]}} {{crit_damage=[[@{atk_crit_dmg}]]}} {{damage_type=@{atk_dmg_type}}}";
+
+      proposedRepeating.repeating_attacks.push({
+        ddb_source_id: sourceId,
+        atk_name: aName,
+        atk_ability: String(atk.atk_ability || "strength"),
+        atk_proficient: atk.atk_proficient !== undefined ? String(atk.atk_proficient) : "1",
+        atk_bonus: Number(atk.atk_bonus || 0),
+        atk_tohit: toHit,
+        atk_tohit_display: String(atk.atk_tohit_display || (toHit >= 0 ? `+${toHit}` : String(toHit))),
+        atk_dmg: String(atk.atk_dmg || dmgFormula),
+        atk_dmg_mod: atk.atk_dmg_mod !== undefined ? String(atk.atk_dmg_mod) : "1",
+        atk_dmg_bonus: Number(atk.atk_dmg_bonus || 0),
+        atk_dmg_formula: dmgFormula,
+        atk_dmg_display: String(atk.atk_dmg_display || dmgFormula),
+        atk_crit_dmg: critDmg,
+        atk_dmg_type: dmgType,
+        atk_range: String(atk.atk_range || "5 ft."),
+        atk_mastery: String(atk.atk_mastery || "None"),
+        atk_mastery_text: String(atk.atk_mastery_text || ""),
+        atk_properties: String(atk.atk_properties || ""),
+        atk_roll_output: String(atk.atk_roll_output || defaultRollOut),
+        manual_lock: "0"
+      });
+    });
+
+    const spellsList = Array.isArray(monsterData.repeating_spells) ? monsterData.repeating_spells : [];
+    spellsList.forEach((sp, idx) => {
+      if (!sp || typeof sp !== "object") return;
+      const sName = String(sp.spell_name || `Spell ${idx + 1}`).trim();
+      const sourceId = String(sp.ddb_source_id || `spell:monster:${normalizeIdentityText(sName) || idx}`);
+      if (matchesExistingLockedRow(lockedRegistry, "repeating_spells", sourceId, sName)) {
+        skippedLockedDuplicates++;
+        return;
+      }
+      proposedRepeating.repeating_spells.push({
+        ddb_source_id: sourceId,
+        spell_name: sName,
+        spell_level: String(sp.spell_level !== undefined ? sp.spell_level : "0"),
+        spell_school: String(sp.spell_school || ""),
+        spell_prepared: sp.spell_prepared !== undefined ? String(sp.spell_prepared) : "1",
+        spell_casting_time: String(sp.spell_casting_time || "1 Action"),
+        spell_range: String(sp.spell_range || "Self"),
+        spell_components: String(sp.spell_components || ""),
+        spell_duration: String(sp.spell_duration || "Instantaneous"),
+        spell_concentration: sp.spell_concentration !== undefined ? String(sp.spell_concentration) : "0",
+        spell_ritual: sp.spell_ritual !== undefined ? String(sp.spell_ritual) : "0",
+        spell_attack_type: String(sp.spell_attack_type || "None"),
+        spell_save_ability: String(sp.spell_save_ability || ""),
+        spell_damage: String(sp.spell_damage || ""),
+        spell_damage_type: String(sp.spell_damage_type || ""),
+        spell_crit_damage: String(sp.spell_crit_damage || ""),
+        spell_roll_output: String(sp.spell_roll_output || ""),
+        spell_description: String(sp.spell_description || ""),
+        show_desc: sp.show_desc !== undefined ? String(sp.show_desc) : "0",
+        manual_lock: "0"
+      });
+    });
+
+    const invList = Array.isArray(monsterData.repeating_inventory) ? monsterData.repeating_inventory : [];
+    let totalWeight = 0;
+    (lockedRegistry.repeating_inventory || []).forEach((lockedInv) => {
+      const lQty = Math.max(0, parseFloat(lockedInv.fields.item_qty));
+      const lWt = Math.max(0, parseFloat(lockedInv.fields.item_weight));
+      totalWeight += (Number.isNaN(lQty) ? 1 : lQty) * (Number.isNaN(lWt) ? 0 : lWt);
+    });
+
+    invList.forEach((item, idx) => {
+      if (!item || typeof item !== "object") return;
+      const iName = String(item.item_name || `Item ${idx + 1}`).trim();
+      const sourceId = String(item.ddb_source_id || `inv:monster:${normalizeIdentityText(iName) || idx}`);
+      if (matchesExistingLockedRow(lockedRegistry, "repeating_inventory", sourceId, iName)) {
+        skippedLockedDuplicates++;
+        return;
+      }
+      const qty = Number(item.item_qty || 1);
+      const wt = Number(item.item_weight || 0);
+      totalWeight += qty * wt;
+
+      proposedRepeating.repeating_inventory.push({
+        ddb_source_id: sourceId,
+        item_name: iName,
+        item_qty: qty,
+        item_weight: wt,
+        item_equipped: item.item_equipped !== undefined ? String(item.item_equipped) : "1",
+        item_attuned: item.item_attuned !== undefined ? String(item.item_attuned) : "0",
+        item_type: String(item.item_type || "Gear"),
+        item_description: String(item.item_description || ""),
+        manual_lock: "0"
+      });
+    });
+
+    proposedAttrs.total_weight = Math.round(totalWeight * 100) / 100;
+
+    // Import Metadata
+    const nowIso = new Date().toISOString();
+    proposedAttrs.ddb_last_import = nowIso;
+    proposedAttrs.ddb_import_source = handoutObj.get("name");
+    proposedAttrs.monster_source_edition = String(monsterData.source_edition || "AD&D 2e");
+
+    return {
+      monsterName,
+      proposedAttrs,
+      proposedRepeating,
+      nowIso,
+      skippedLockedDuplicates
+    };
+  };
+
+  const runMonsterImport = (charObj, handoutObj, monsterData, who, options = {}) => {
+    const charId = charObj.id;
+    const { byName: attrMap, repeatingRows } = loadCharacterAttrMap(charId);
+
+    // Phase 1: Build and validate full import plan in memory before mutating the character sheet
+    let plan;
+    try {
+      plan = buildMonsterImportPlan(handoutObj, monsterData, attrMap, repeatingRows);
+    } catch (err) {
+      whisper(
+        who,
+        `Monster import aborted before modifying <b>${escapeHtml(charObj.get("name"))}</b>: ` +
+          `<code>${escapeHtml(err && err.message ? err.message : String(err))}</code>`
+      );
+      return;
+    }
+
+    const planValidationError = validateMonsterPlan(plan);
+    if (planValidationError) {
+      whisper(
+        who,
+        `Monster import aborted before modifying <b>${escapeHtml(charObj.get("name"))}</b>: ` +
+          `<code>${escapeHtml(planValidationError)}</code>`
+      );
+      return;
+    }
+
+    // Phase 2: Commit validated changes atomically
+    const lockedCounts = clearUnlockedRepeatingRows(repeatingRows);
+
+    if (plan.monsterName) {
+      charObj.set("name", plan.monsterName);
+    }
+
+    Object.keys(plan.proposedAttrs).forEach((attrName) => {
+      setAttr(charId, attrMap, attrName, plan.proposedAttrs[attrName]);
+    });
+
+    MANAGED_REPEATING_SECTIONS.forEach((sec) => {
+      const rowsToInsert = plan.proposedRepeating[sec] || [];
+      rowsToInsert.forEach((rowFields) => {
+        addRepeatingRow(charId, attrMap, sec, rowFields);
+      });
+    });
+
+    const tokensConfigured = configureSelectedTokens(
+      charObj,
+      attrMap,
+      options.tokenIds || [],
+      Boolean(options.skipTokenSetup)
+    );
+
+    const traitsAdded = plan.proposedRepeating.repeating_traits.length;
+    const attacksAdded = plan.proposedRepeating.repeating_attacks.length;
+    const spellsAdded = plan.proposedRepeating.repeating_spells.length;
+    const itemsAdded = plan.proposedRepeating.repeating_inventory.length;
+    const lockedTotal = Object.values(lockedCounts).reduce((a, b) => a + b, 0);
+
+    const tokenNote =
+      tokensConfigured > 0
+        ? ` | Tokens Configured: <b>${tokensConfigured}</b> (Bar 1: HP, Bar 2: AC)`
+        : "";
+
+    const summary =
+      `<div style="border:1px solid #1e293b;border-radius:6px;padding:8px;background:#f8fafc;color:#0f172a;">` +
+      `<strong>5.5e Monster Import Complete: ${escapeHtml(charObj.get("name"))}</strong><br/>` +
+      `<small>Source: ${escapeHtml(handoutObj.get("name"))} (${escapeHtml(plan.proposedAttrs.monster_source_edition)}) | ${escapeHtml(plan.nowIso)}</small><hr style="margin:4px 0;"/>` +
+      `Traits/Actions: <b>${traitsAdded}</b> | Attacks: <b>${attacksAdded}</b> | Spells: <b>${spellsAdded}</b> | Gear: <b>${itemsAdded}</b>${tokenNote}<br/>` +
+      `<small>Preserved: current <code>hp</code>, <code>character_notes</code>, active overrides, and <b>${lockedTotal}</b> <code>manual_lock</code> rows` +
+      (plan.skippedLockedDuplicates > 0 ? ` (<b>${plan.skippedLockedDuplicates}</b> locked matches skipped)` : "") +
+      `.</small>` +
+      `</div>`;
+    whisper(who, summary);
+  };
+
   // ==================== COMMAND HANDLERS ====================
 
-  const resolveTargetCharacter = (msg, charNameArg) => {
-    if (charNameArg) {
-      const chars = findObjs({ _type: "character" });
-      const exact = chars.find((c) => c.get("name").toLowerCase() === charNameArg.toLowerCase());
-      return exact || null;
+  const resolveTargetCharacter = (msg, args, fallbackName) => {
+    const chars = findObjs({ _type: "character" });
+
+    if (args.charName) {
+      const exact = chars.find((c) => c.get("name").toLowerCase() === args.charName.toLowerCase());
+      if (exact) return exact;
+      if (args.createIfMissing) {
+        return createObj("character", { name: args.charName });
+      }
+      return null;
     }
 
     if (Array.isArray(msg.selected) && msg.selected.length > 0) {
       const tok = getObj("graphic", msg.selected[0]._id);
       if (tok && tok.get("represents")) {
-        return getObj("character", tok.get("represents")) || null;
+        const linked = getObj("character", tok.get("represents"));
+        if (linked) return linked;
       }
     }
+
+    if (args.createIfMissing && fallbackName) {
+      const existingByJsonName = chars.find(
+        (c) => c.get("name").toLowerCase() === String(fallbackName).trim().toLowerCase()
+      );
+      if (existingByJsonName) return existingByJsonName;
+      return createObj("character", { name: String(fallbackName).trim() });
+    }
+
     return null;
   };
 
-  const handleImportCommand = (msg) => {
+  const MODE_CONFIG = {
+    character: {
+      command: "!ddb-import",
+      confirmCommand: "!ddb-confirm",
+      defaultHandout: DEFAULT_HANDOUT,
+      label: "D&D Beyond",
+      validateJson: validateDdbJson,
+      buildPlan: buildImportPlan,
+      validatePlan: validateImportPlan,
+      run: (charObj, handoutObj, data, who) => runImport(charObj, handoutObj, data, who),
+      getFallbackName: (data) => data && data.name
+    },
+    monster: {
+      command: "!monster-import",
+      confirmCommand: "!monster-confirm",
+      defaultHandout: DEFAULT_MONSTER_HANDOUT,
+      label: "5.5e Monster",
+      validateJson: validateMonsterJson,
+      buildPlan: buildMonsterImportPlan,
+      validatePlan: validateMonsterPlan,
+      run: (charObj, handoutObj, data, who, opts) => runMonsterImport(charObj, handoutObj, data, who, opts),
+      getFallbackName: (data) => data && data.attributes && data.attributes.character_name
+    }
+  };
+
+  const handleUnifiedImportCommand = (msg, mode) => {
+    const cfg = MODE_CONFIG[mode];
     if (!playerIsGM(msg.playerid)) {
-      whisper(msg.who, "Permission denied: Only a GM can run <code>!ddb-import</code>.");
+      whisper(msg.who, `Permission denied: Only a GM can run <code>${cfg.command}</code>.`);
       return;
     }
 
-    const args = parseCommandArgs(msg.content);
-    const charObj = resolveTargetCharacter(msg, args.charName);
-    if (!charObj) {
-      whisper(
-        msg.who,
-        `Could not find target character. Select a linked token or pass <code>--char "Character Name"</code>.`
-      );
-      return;
-    }
-
+    const args = parseCommandArgs(msg.content, cfg.defaultHandout);
+    const tokenIds = extractSelectedTokenIds(msg);
     const handouts = findObjs({ _type: "handout" });
     const handoutObj = handouts.find(
       (h) => h.get("name").toLowerCase() === args.handoutName.toLowerCase()
@@ -1865,14 +2493,14 @@ const DDB55eImporter = (() => {
         if (!stripHtml(rawSource)) {
           whisper(
             msg.who,
-            `Handout <b>"${escapeHtml(handoutObj.get("name"))}"</b> has empty GM Notes and Notes. Paste your D&amp;D Beyond JSON first.`
+            `Handout <b>"${escapeHtml(handoutObj.get("name"))}"</b> has empty GM Notes and Notes. Paste your ${cfg.label} JSON first.`
           );
           return;
         }
 
-        let ddb;
+        let parsedData;
         try {
-          ddb = extractJsonFromText(rawSource);
+          parsedData = extractJsonFromText(rawSource);
         } catch (err) {
           whisper(
             msg.who,
@@ -1881,19 +2509,28 @@ const DDB55eImporter = (() => {
           return;
         }
 
-        const validationError = validateDdbJson(ddb);
+        const validationError = cfg.validateJson(parsedData);
         if (validationError) {
           whisper(msg.who, escapeHtml(validationError));
           return;
         }
 
+        const fallbackName = cfg.getFallbackName(parsedData);
+        const charObj = resolveTargetCharacter(msg, args, fallbackName);
+        if (!charObj) {
+          whisper(
+            msg.who,
+            `Could not find target character. Select a linked token, pass <code>--char "Character Name"</code>, or pass <code>--create</code> to auto-create <b>${escapeHtml(fallbackName || "New Character")}</b>.`
+          );
+          return;
+        }
+
         const existingLastImport = getAttrByName(charObj.id, "ddb_last_import");
         if (existingLastImport) {
-          // Validate proposed import plan before issuing confirmation prompt
           const { byName: previewAttrMap, repeatingRows: previewRepRows } = loadCharacterAttrMap(charObj.id);
           let previewPlan;
           try {
-            previewPlan = buildImportPlan(handoutObj, ddb, previewAttrMap, previewRepRows);
+            previewPlan = cfg.buildPlan(handoutObj, parsedData, previewAttrMap, previewRepRows);
           } catch (err) {
             whisper(
               msg.who,
@@ -1901,7 +2538,7 @@ const DDB55eImporter = (() => {
             );
             return;
           }
-          const previewPlanError = validateImportPlan(previewPlan);
+          const previewPlanError = cfg.validatePlan(previewPlan);
           if (previewPlanError) {
             whisper(
               msg.who,
@@ -1913,10 +2550,13 @@ const DDB55eImporter = (() => {
           ensureState();
           const token = Math.random().toString(36).slice(2, 10);
           state.DDB55eImporter.pending[token] = {
+            mode,
             charId: charObj.id,
             handoutId: handoutObj.id,
             playerId: msg.playerid,
             who: msg.who,
+            tokenIds,
+            skipTokenSetup: args.skipTokenSetup,
             createdAt: Date.now()
           };
 
@@ -1926,32 +2566,35 @@ const DDB55eImporter = (() => {
               `<strong>Existing Import Detected for ${escapeHtml(charObj.get("name"))}</strong><br/>` +
               `Last imported: <code>${escapeHtml(existingLastImport)}</code><br/>` +
               `<small>Current <code>hp</code>, <code>character_notes</code>, active overrides, and <code>manual_lock</code> rows will be preserved.</small><br/><br/>` +
-              `[Confirm Overwrite Import](!ddb-confirm ${escapeHtml(token)})` +
+              `[Confirm Overwrite Import](${cfg.confirmCommand} ${escapeHtml(token)})` +
               `</div>`
           );
           return;
         }
 
-        runImport(charObj, handoutObj, ddb, msg.who);
+        cfg.run(charObj, handoutObj, parsedData, msg.who, {
+          tokenIds,
+          skipTokenSetup: args.skipTokenSetup
+        });
       });
     });
   };
 
-  const handleConfirmCommand = (msg) => {
+  const handleConfirmCommand = (msg, expectedMode) => {
+    const cfg = MODE_CONFIG[expectedMode];
     if (!playerIsGM(msg.playerid)) {
-      whisper(msg.who, "Permission denied: Only a GM can confirm <code>!ddb-confirm</code> overwrite imports.");
+      whisper(msg.who, `Permission denied: Only a GM can confirm <code>${cfg.confirmCommand}</code> overwrite imports.`);
       return;
     }
 
     ensureState();
     const parts = msg.content.trim().split(/\s+/);
     const token = parts[1];
-    if (!token || !state.DDB55eImporter.pending[token]) {
-      whisper(msg.who, "Confirmation token is invalid or expired. Please run <code>!ddb-import</code> again.");
+    const req = token ? state.DDB55eImporter.pending[token] : null;
+    if (!req || (req.mode && req.mode !== expectedMode)) {
+      whisper(msg.who, `Confirmation token is invalid or expired. Please run <code>${cfg.command}</code> again.`);
       return;
     }
-
-    const req = state.DDB55eImporter.pending[token];
     delete state.DDB55eImporter.pending[token];
 
     const charObj = getObj("character", req.charId);
@@ -1965,13 +2608,16 @@ const DDB55eImporter = (() => {
       handoutObj.get("notes", (publicNotes) => {
         const rawSource = stripHtml(gmNotes) ? gmNotes : publicNotes;
         try {
-          const ddb = extractJsonFromText(rawSource);
-          const validationError = validateDdbJson(ddb);
+          const parsedData = extractJsonFromText(rawSource);
+          const validationError = cfg.validateJson(parsedData);
           if (validationError) {
             whisper(msg.who, escapeHtml(validationError));
             return;
           }
-          runImport(charObj, handoutObj, ddb, msg.who);
+          cfg.run(charObj, handoutObj, parsedData, msg.who, {
+            tokenIds: req.tokenIds || [],
+            skipTokenSetup: Boolean(req.skipTokenSetup)
+          });
         } catch (err) {
           whisper(
             msg.who,
@@ -1985,16 +2631,20 @@ const DDB55eImporter = (() => {
   const registerHandlers = () => {
     on("ready", () => {
       ensureState();
-      log(`DDB 5.5e Importer v${VERSION} ready.`);
+      log(`DDB 5.5e Unified Importer v${VERSION} ready.`);
     });
 
     on("chat:message", (msg) => {
       if (msg.type !== "api") return;
       const content = (msg.content || "").trim();
       if (content === "!ddb-import" || content.startsWith("!ddb-import ")) {
-        handleImportCommand(msg);
+        handleUnifiedImportCommand(msg, "character");
       } else if (content.startsWith("!ddb-confirm ")) {
-        handleConfirmCommand(msg);
+        handleConfirmCommand(msg, "character");
+      } else if (content === "!monster-import" || content.startsWith("!monster-import ")) {
+        handleUnifiedImportCommand(msg, "monster");
+      } else if (content.startsWith("!monster-confirm ")) {
+        handleConfirmCommand(msg, "monster");
       }
     });
   };
